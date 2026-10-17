@@ -57,3 +57,9 @@
 	path = third_party/lvgl/lvgl
 	url = https://github.com/lvgl/lvgl
 	shallow = true
+[submodule "third_party/esp_radio_rs/esp-hal"]
+	path = third_party/esp_radio_rs/esp-hal
+	# Fork of esp-rs/esp-hal. It carries one fix we depend on -- see
+	# pebbleos/hci-out-buf, which bounds esp-radio's outbound HCI collector --
+	# and upstream remains the place to rebase it onto.
+	url = https://github.com/Te-Dua/esp-hal.git

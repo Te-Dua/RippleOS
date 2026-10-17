@@ -46,6 +46,9 @@ def enabled(config, key):
 
 
 def max_resources_size(config):
+    # A SoC can state its resource bank size in Kconfig instead of here.
+    if "CONFIG_SYSTEM_RESOURCES_MAX_SIZE" in config:
+        return int(config["CONFIG_SYSTEM_RESOURCES_MAX_SIZE"], 0)
     if enabled(config, "CONFIG_SOC_NRF52"):
         return 1024 * BYTES_PER_K
     if enabled(config, "CONFIG_SOC_SF32LB52") or enabled(config, "CONFIG_QEMU"):

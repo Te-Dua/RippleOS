@@ -5,6 +5,7 @@ config SERVICE_ACTIVITY
     bool "Activity"
     select KRAEPELIN
     select VANHEES
+    default y if !RECOVERY_FW
     help
       Activity (step/sleep/workout) tracking service.
 

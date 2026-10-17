@@ -3,6 +3,7 @@ build-test
 build-sdk
 /target
 /samples/**/Cargo.lock
+build-c3
 xcode
 
 .ycm*

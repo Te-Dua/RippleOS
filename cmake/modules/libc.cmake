@@ -40,7 +40,7 @@ function(pbl_arch_flags out)
   get_directory_property(flags COMPILE_OPTIONS)
   set(arch "")
   foreach(flag ${flags})
-    if(flag MATCHES "^(-mthumb|-mcpu=|-mfloat-abi=|-mfpu=|-march=)")
+    if(flag MATCHES "^(-mthumb|-mcpu=|-mfloat-abi=|-mfpu=|-march=|-mabi=)")
       list(APPEND arch ${flag})
     endif()
   endforeach()
@@ -70,6 +70,14 @@ function(pbl_build_picolibc out)
     string(APPEND arch_literal "'${flag}', ")
   endforeach()
 
+  if(CONFIG_RISCV32)
+    set(pbl_libc_cpu_family riscv32)
+    set(pbl_libc_cpu riscv32)
+  else()
+    set(pbl_libc_cpu_family arm)
+    set(pbl_libc_cpu arm)
+  endif()
+
   file(WRITE ${out_dir}/cross.txt
 "[binaries]
 c = ['${CROSS_COMPILE}gcc', ${arch_literal}'-nostdlib']
@@ -80,8 +88,8 @@ nm = '${CROSS_COMPILE}nm'
 strip = '${CROSS_COMPILE}strip'
 [host_machine]
 system = 'none'
-cpu_family = 'arm'
-cpu = 'arm'
+cpu_family = '${pbl_libc_cpu_family}'
+cpu = '${pbl_libc_cpu}'
 endian = 'little'
 [properties]
 skip_sanity_check = true

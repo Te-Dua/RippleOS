@@ -51,13 +51,15 @@ if(CONFIG_ARCH_POSIX)
 else()
   set(pbl_arch_flags
     -fvar-tracking-assignments
-    -mthumb
     -ffreestanding
     -ffunction-sections
     # let --gc-sections drop unreferenced const/data objects too
     -fdata-sections
     -fbuiltin
   )
+  if(NOT CONFIG_RISCV32)
+    list(APPEND pbl_arch_flags -mthumb)
+  endif()
 endif()
 
 if(CONFIG_DEBUG_INFO)
@@ -76,6 +78,19 @@ if(CONFIG_COMPILER_SAVE_TEMPS)
 endif()
 
 if(CONFIG_ARCH_POSIX)
+elseif(CONFIG_RISCV32)
+  # The ESP32-C3 has no A (atomic) extension; the C6 and QEMU virt do.
+  if(CONFIG_SOC_ESP32C3)
+    list(APPEND pbl_arch_flags -march=rv32imc_zicsr_zifencei)
+  else()
+    list(APPEND pbl_arch_flags -march=rv32imac_zicsr_zifencei)
+  endif()
+  list(APPEND pbl_arch_flags
+    -mabi=ilp32
+    -fshort-enums
+    -Dsniprintf=snprintf
+    -D_USE_LONG_TIME_T
+  )
 elseif(CONFIG_CPU_STAR_MC1)
   set(pbl_cpu star-mc1)
 elseif(CONFIG_CPU_CORTEX_M33)

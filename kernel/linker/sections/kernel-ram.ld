@@ -9,6 +9,12 @@
         *(.data)
         *(.data.*)
 
+        /* RISC-V puts small globals in .sdata for gp-relative access. They are
+         * initialised like any other data, so they must sit inside the range
+         * startup copies from flash. No such sections exist on ARM. */
+        *(.sdata)
+        *(.sdata.*)
+
         . = ALIGN(8);
         __data_end = .;
     } >RAM AT>FLASH
@@ -38,7 +44,13 @@
         *(.bss)
         *(.bss.*)
 
+        /* The .sbss counterpart of .sdata above: zero-initialised small
+         * globals, which must be inside the range startup clears. */
+        *(.sbss)
+        *(.sbss.*)
+
         *(COMMON)
+        *(.scommon)
 
         __bss_end = .;
     } >RAM
