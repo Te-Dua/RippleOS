@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_ESP32C3
+
+# The geometry store apps are built against, which is the advertised platform's
+# screen and not the panel: an app that hardcodes screen coordinates rather
+# than reading its layer bounds hit-tests taps in that space, so a tap has to
+# be mapped back into it. Must follow the platform choice in Kconfig or taps
+# land in the wrong place.
+config TOUCH_APP_COORD_WIDTH
+    default 180 if ESP32C3_PRESENT_AS_CHALK
+    default 260
+
+endif

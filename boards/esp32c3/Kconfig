@@ -1,0 +1,76 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+config BOARD_ESP32C3
+    bool
+    default y
+
+# Which Pebble this watch tells the phone it is, and so which slice of a store
+# app the companion sends.
+#
+# It is a RAM decision more than a cosmetic one. The companion builds one slice
+# per platform and sizes its assets for that platform's screen, while the app's
+# own code allocates from whatever screen it is handed -- so the slice we ask
+# for sets how much heap the app expects to have:
+#
+#   platform   app segment   a full-screen 8-bit bitmap
+#   chalk           66 KiB   180x180 = 32,400
+#   esp32c3         86 KiB   (what this board actually gives)
+#   gabbro         132 KiB   260x260 = 67,600
+#
+# Gabbro apps assume 132 KiB and we have 86, so large ones fail: a watchface
+# calling gbitmap_create_blank() at screen size asks for 57,600 bytes against a
+# 50,432 byte heap and the app is croaked. Chalk apps assume 66 KiB, which is
+# less than this board gives, so they fit with room to spare.
+#
+# Chalk was tried on hardware and works -- every app that failed under Gabbro
+# runs. It is not the default because of how it looks: an app gets a 180x180
+# window against a 240x240 panel, and 240/180 is 4:3, so every third row and
+# column is duplicated. On text that alternates stem widths and reads as low
+# resolution. Under Gabbro the app is handed the panel's own 240x240 and
+# renders 1:1.
+#
+# The Gabbro shortfall is also smaller than the segment sizes suggest, because
+# an app is handed the panel size rather than Gabbro's 260x260: only its bundled
+# resources are authored larger. Measured gaps were ~900 bytes for one watchface
+# and ~7 KiB for another, not the 47 KiB the segment difference implies. That is
+# within reach of the static reservations this board can still account for --
+# see the stack and timer-pool figures logged when an app exits.
+choice
+    prompt "Platform this watch presents to the phone as"
+    default ESP32C3_PRESENT_AS_GABBRO
+
+config ESP32C3_PRESENT_AS_GABBRO
+    bool "Gabbro (Pebble Round 2) -- native 260x260 assets, often too big to fit"
+
+config ESP32C3_PRESENT_AS_CHALK
+    bool "Chalk (Pebble Time Round) -- 180x180 assets upscaled, always fits"
+
+endchoice
+
+# The watch colour is also the watch model: watch_info_get_model() is a plain
+# switch over it, and the Pebble Round 2 colours (40-43) are what map to
+# WATCH_INFO_MODEL_COREDEVICES_PR2, i.e. Gabbro. It reaches the phone through
+# the mfg_color registry endpoint and the BLE scan response. Without one of
+# these the board reports WATCH_INFO_COLOR_UNKNOWN and the app cannot tell what
+# it is talking to.
+#
+# These symbol names are what fw/mfg/esp32/mfg_info.c tests; this board uses
+# that mfg backend (see fw/mfg/CMakeLists.txt).
+choice
+    prompt "Reported watch color"
+    default QEMU_WATCH_COLOR_PR2_BLACK_20
+
+config QEMU_WATCH_COLOR_PR2_BLACK_20
+    bool "Black (20mm)"
+
+config QEMU_WATCH_COLOR_PR2_SILVER_14
+    bool "Silver (14mm)"
+
+config QEMU_WATCH_COLOR_PR2_SILVER_20
+    bool "Silver (20mm)"
+
+config QEMU_WATCH_COLOR_PR2_GOLD_14
+    bool "Gold (14mm)"
+
+endchoice

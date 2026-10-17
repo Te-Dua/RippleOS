@@ -13,7 +13,29 @@ static const uint8_t OTP_HWVER_SLOT_INDICES[] = {OTP_HWVER};
 
 static const char DUMMY_SERIAL[MFG_SERIAL_NUMBER_SIZE + 1] = "XXXXXXXXXXXX";
 // FIXME: shouldn't the dummy HWVER be 9 X's?
+#if defined(CONFIG_BOARD_ESP32C3)
+// This board has no OTP, so every unit falls back to this string -- and it is
+// not a placeholder in practice: it goes to the phone in the version reply and
+// as the DIS model number, where a companion app matches it against a table of
+// known hardware to work out what it is talking to. "XXXXXXXX" matches nothing
+// and the watch shows up as an unknown platform. Report the platform this
+// firmware presents as instead; see FIRMWARE_METADATA_HW_PLATFORM.
+#if defined(CONFIG_ESP32C3_PRESENT_AS_CHALK)
+static const char DUMMY_HWVER[MFG_HW_VERSION_SIZE + 1] = "spalding";
+#else
+static const char DUMMY_HWVER[MFG_HW_VERSION_SIZE + 1] = "gabbro";
+#endif
+#elif defined(CONFIG_BOARD_ESP32C6_AMOLED)
+// Same reasoning as the C3 above: no OTP, so this string is what actually
+// reaches the phone, and it has to name a platform the companion app knows.
+#if defined(CONFIG_ESP32C6_PRESENT_AS_BASALT)
+static const char DUMMY_HWVER[MFG_HW_VERSION_SIZE + 1] = "snowy_dvt";
+#else
+static const char DUMMY_HWVER[MFG_HW_VERSION_SIZE + 1] = "robert";
+#endif
+#else
 static const char DUMMY_HWVER[MFG_HW_VERSION_SIZE + 1] = "XXXXXXXX";
+#endif
 static const char DUMMY_PCBA_SERIAL[MFG_PCBA_SERIAL_NUMBER_SIZE + 1] = "XXXXXXXXXXXX";
 
 const char *mfg_get_serial_number(void) {

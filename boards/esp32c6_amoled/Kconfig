@@ -1,0 +1,72 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+config BOARD_ESP32C6_AMOLED
+    bool
+    default y
+
+# Which Pebble this watch tells the phone it is, and so which slice of a store
+# app the companion sends.
+#
+# It is a RAM decision as much as a geometry one. The companion builds one
+# slice per platform and sizes its assets for that platform's screen, while the
+# app allocates from whatever screen it is handed -- so the slice we ask for
+# sets how much heap the app expects to have:
+#
+#   platform   app segment   a full-screen 8-bit bitmap
+#   basalt          66 KiB   144x168 = 24,192
+#   emery          132 KiB   200x228 = 45,600
+#   this board     (see APP_RAM_ESP32C6_SEGMENT_SIZE)
+#
+# Emery is the default because this panel is the first one in the tree whose
+# geometry genuinely matches a stock platform: we render 205x251 and emery is
+# 200x228, both rectangular and colour, so an app is handed very nearly its own
+# screen and nothing is upscaled. The C3's problem -- a round 240x240 panel with
+# no stock platform anywhere near it, forcing a choice between gabbro assets
+# that do not fit and chalk assets that do but get pixel-doubled -- does not
+# arise here.
+#
+# What is not yet proven is the RAM. Emery apps assume a 132 KiB segment and
+# this board currently declares 93 KiB, the C3's figure, so a large emery app
+# can still be croaked mid-launch exactly as a gabbro app is on the C3. The
+# headroom to close that gap exists on paper: 512 KiB of SRAM against the C3's
+# 400, and a 51,455 byte framebuffer against its 57,600. Measure the kernel
+# heap peak on hardware before spending it.
+choice
+    prompt "Platform this watch presents to the phone as"
+    default ESP32C6_PRESENT_AS_EMERY
+
+config ESP32C6_PRESENT_AS_EMERY
+    bool "Emery (Pebble Time 2) -- 200x228 assets, near-native on this panel"
+
+config ESP32C6_PRESENT_AS_BASALT
+    bool "Basalt (Pebble Time) -- 144x168 assets upscaled, always fits"
+
+endchoice
+
+# The watch colour is also the watch model: watch_info_get_model() is a plain
+# switch over it. These symbol names are what fw/mfg/esp32/mfg_info.c tests,
+# and this board uses that mfg backend.
+#
+# These are the Pebble Time 2 colours, which map to
+# WATCH_INFO_MODEL_COREDEVICES_PT2 -- a rectangular watch, matching this panel
+# and the Emery platform the board presents as. Without one of them the board
+# reports WATCH_INFO_COLOR_UNKNOWN and the phone app cannot tell what it is
+# talking to.
+choice
+    prompt "Reported watch color"
+    default QEMU_WATCH_COLOR_PT2_BLACK_GREY
+
+config QEMU_WATCH_COLOR_PT2_BLACK_GREY
+    bool "Black/Grey"
+
+config QEMU_WATCH_COLOR_PT2_BLACK_RED
+    bool "Black/Red"
+
+config QEMU_WATCH_COLOR_PT2_SILVER_BLUE
+    bool "Silver/Blue"
+
+config QEMU_WATCH_COLOR_PT2_SILVER_GREY
+    bool "Silver/Grey"
+
+endchoice

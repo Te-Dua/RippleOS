@@ -90,6 +90,9 @@ uint32_t platform_get_features(void);
 #define PBL_PLATFORM_TYPE_CURRENT PlatformTypeFlint
 #elifdef CONFIG_PLATFORM_GABBRO
 #define PBL_PLATFORM_TYPE_CURRENT PlatformTypeGabbro
+#elifdef CONFIG_ESP32C6_PRESENT_AS_BASALT
+// The ESP32-C6 board's choice of the platform it presents as.
+#define PBL_PLATFORM_TYPE_CURRENT PlatformTypeBasalt
 #elifdef CONFIG_PLATFORM_ROUND
 #define PBL_PLATFORM_TYPE_CURRENT PlatformTypeGabbro
 #elifdef CONFIG_PLATFORM_COLOR

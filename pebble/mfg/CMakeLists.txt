@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # The active board's manufacturing sources.
-if(CONFIG_QEMU OR CONFIG_SOC_POSIX)
+if(CONFIG_SOC_ESP32)
+  set(mfg_board esp32)
+elseif(CONFIG_QEMU OR CONFIG_SOC_POSIX OR CONFIG_SOC_RISCV)
   set(mfg_board qemu)
 elseif(CONFIG_BOARD_ASTERIX)
   set(mfg_board asterix)

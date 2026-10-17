@@ -174,6 +174,16 @@ static_assert(sizeof(struct FirmwareMetadata) ==
 #define FIRMWARE_METADATA_HW_PLATFORM (FirmwareMetadataPlatformPebbleFlintEmu)
 #elif defined(CONFIG_BOARD_QEMU_GABBRO) || defined(CONFIG_BOARD_NATIVE_GABBRO)
 #define FIRMWARE_METADATA_HW_PLATFORM (FirmwareMetadataPlatformPebbleGabbroEmu)
+// The ESP32 boards present as a revision the phone app knows; this byte picks
+// which slice of a store app arrives. See the choice in each board's Kconfig.
+#elifdef CONFIG_ESP32C3_PRESENT_AS_CHALK
+#define FIRMWARE_METADATA_HW_PLATFORM (FirmwareMetadataPlatformPebbleSpalding)
+#elifdef CONFIG_BOARD_ESP32C3
+#define FIRMWARE_METADATA_HW_PLATFORM (FirmwareMetadataPlatformPebbleGetafixDVT2)
+#elifdef CONFIG_ESP32C6_PRESENT_AS_BASALT
+#define FIRMWARE_METADATA_HW_PLATFORM (FirmwareMetadataPlatformPebbleSnowyDVT)
+#elifdef CONFIG_BOARD_ESP32C6_AMOLED
+#define FIRMWARE_METADATA_HW_PLATFORM (FirmwareMetadataPlatformPebbleRobertEVT)
 #else
 #define FIRMWARE_METADATA_HW_PLATFORM (FirmwareMetadataPlatformUnknown)
 #endif

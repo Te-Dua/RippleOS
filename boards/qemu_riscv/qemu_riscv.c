@@ -1,0 +1,95 @@
+/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+#include <board/board.h>
+
+#include <pbl/drivers/ambient/posix.h>
+#include <pbl/drivers/imu/posix.h>
+
+#include <pbl/drivers/mic/qemu/mic_definitions.h>
+#include <pbl/drivers/speaker/qemu/audio.h>
+#include <pbl/drivers/uart/qemu.h>
+
+static UARTDeviceState s_dbg_uart_state = {};
+
+static struct UARTDevice DBG_UART_DEVICE = {
+  .state = &s_dbg_uart_state,
+  .base_addr = 0x10000000,  /* RISC-V virt machine 16550 UART0 */
+  .irqn = UART2_IRQn,
+};
+
+UARTDevice *const DBG_UART = (UARTDevice *)&DBG_UART_DEVICE;
+
+// QEMU control protocol UART (UART1)
+static UARTDeviceState s_qemu_uart_state = {};
+
+static struct UARTDevice QEMU_UART_DEVICE = {
+  .state = &s_qemu_uart_state,
+  .base_addr = 0x10000000,  /* Same UART — no second UART on virt */
+  .irqn = UART1_IRQn,
+};
+
+UARTDevice *const QEMU_UART = (UARTDevice *)&QEMU_UART_DEVICE;
+
+// Display device - QEMU framebuffer
+static QemuDisplayDevice s_display = {
+  .base_addr = QEMU_DISPLAY_BASE,
+  .fb_addr = QEMU_DISPLAY_FB_BASE,
+  .width = 144,
+  .height = 168,
+  .bpp = 1,
+  .irqn = DISPLAY_IRQn,
+};
+
+DisplayDevice *const DISPLAY = &s_display;
+
+const BoardConfigPower BOARD_CONFIG_POWER = {
+  .low_power_threshold = 2U,
+  .battery_capacity_hours = 168U,
+};
+
+const BoardConfig BOARD_CONFIG = {
+  .backlight_on_percent = 100,
+  .ambient_light_dark_threshold = 150,
+  .ambient_k_delta_threshold = 25,
+};
+
+const BoardConfigButton BOARD_CONFIG_BUTTON = {
+  .buttons = {
+    [BUTTON_ID_BACK] = {"Back", nullptr, 0, GPIO_PuPd_NOPULL, true, PBL_INPUT_KEY_BACK},
+    [BUTTON_ID_UP] = {"Up", nullptr, 1, GPIO_PuPd_UP, false, PBL_INPUT_KEY_UP},
+    [BUTTON_ID_SELECT] = {"Select", nullptr, 2, GPIO_PuPd_UP, false, PBL_INPUT_KEY_SELECT},
+    [BUTTON_ID_DOWN] = {"Down", nullptr, 3, GPIO_PuPd_UP, false, PBL_INPUT_KEY_DOWN},
+  },
+  .timer = nullptr,
+  .timer_irqn = TIMER0_IRQn,
+};
+
+// Audio device
+static struct AudioState s_audio_state;
+static struct AudioDevice AUDIO_DEVICE = {
+  .state = &s_audio_state,
+  .base_addr = QEMU_AUDIO_BASE,
+  .irqn = AUDIO_IRQn,
+};
+AudioDevice *const AUDIO = (AudioDevice *)&AUDIO_DEVICE;
+
+// Microphone (QEMU stub — feeds silence on a timer)
+static MicDeviceState s_mic_state;
+static MicDevice MIC_DEVICE = {
+  .state = &s_mic_state,
+  .channels = 1,
+};
+MicDevice *const MIC = &MIC_DEVICE;
+
+// The virt machine's UART is polled and its audio is unused, so no interrupts are connected.
+
+void board_early_init(void) {
+}
+
+void board_init(void) {
+}
+
+const struct pbl_accel *const ACCEL = POSIX_ACCEL;
+
+const struct pbl_als *const ALS = POSIX_ALS;

@@ -1,0 +1,94 @@
+# ESP32-C3 (ESP32-2424S012) board configuration
+
+CONFIG_SOC_ESP32C3=y
+
+CONFIG_PLATFORM_ESP32C3=y
+
+CONFIG_SCREEN_COLOR_DEPTH_BITS_8=y
+
+CONFIG_UART=y
+
+CONFIG_BACKLIGHT=y
+
+CONFIG_DISPLAY=y
+CONFIG_DISPLAY_GC9A01=y
+
+CONFIG_FLASH=y
+CONFIG_FLASH_ESP32C3=y
+
+# ESP32-C3 flash is XIP-mapped at 0x42000000 — serve resources as direct
+# pointers into flash instead of copying through flash_read_bytes.
+CONFIG_MMAP_RESOURCES=y
+
+CONFIG_BATTERY=y
+
+
+CONFIG_EXTI=y
+
+CONFIG_GPIO=y
+
+CONFIG_RTC=y
+CONFIG_RTC_ESP32C3=y
+
+CONFIG_RNG=y
+CONFIG_RNG_QEMU=y
+
+CONFIG_TEMPERATURE=y
+CONFIG_TEMPERATURE_ESP32C3=y
+
+
+CONFIG_I2C=y
+
+CONFIG_TOUCH=y
+
+# Disable PULSE logging — no PULSE host on bare-metal ESP32-C3
+# CONFIG_PULSE_EVERYWHERE is not set
+CONFIG_ESP_BT_CONTROLLER=y
+CONFIG_ESP_BT_RUST_CONTROLLER=y
+
+# The NimBLE host owns the controller now. esp32c3_bt_autostart() drove the
+# radio with hand-built HCI before the host existed; leaving it on would race
+# the host over the same BleConnector.
+# CONFIG_ESP_BT_AUTOSTART is not set
+
+# Scale legacy lower-resolution apps (chalk 180x180) up to this 240x240
+# panel. Defaults to nearest-neighbour, switchable in Settings > Display.
+CONFIG_APP_SCALING=y
+
+# Touch also provides button input here, so it must never be powered down.
+CONFIG_TOUCH_ALWAYS_ON=y
+# The CST816 is read on a deferred interrupt and re-armed 20 ms later, so the
+# recognizers see roughly 40 samples/s -- a third of what the stock windows were
+# sized for. Widen them so a deliberate gesture is not thrown away.
+CONFIG_TOUCH_TAP_MAX_DURATION_MS=400
+CONFIG_TOUCH_TAP_MOVEMENT_PX=16
+CONFIG_TOUCH_SWIPE_MIN_LENGTH_PX=20
+CONFIG_TOUCH_SWIPE_MAX_DURATION_MS=500
+CONFIG_TOUCH_SWIPE_STRAIGHTNESS_MIN_PX=30
+# TOUCH_APP_COORD_WIDTH follows the platform this board advertises and is set
+# in Kconfig.defconfig, since the two have to agree.
+# Not inverted any more: the vertical flip this compensated for was the touch
+# panel's mirrored y axis, now corrected at the driver (see board_esp32c3.c).
+# Inverting here as well would flip navigation back.
+# Apply every sample. The sensor already rate-limits to ~40 Hz, and the render
+# pipeline turns over far slower than that, so touch events arrive in bursts
+# after each frame. Throttling then applies the OLDEST event of a burst and
+# drops the fresher ones, which is exactly backwards -- the content ends up
+# further behind the finger, not closer to it.
+CONFIG_TOUCH_NAV_PAN_UPDATE_MS=0
+
+# Measured on hardware with a watchface running and a phone paired: the pool
+# peaks at 28 of 192 slots, so 164 slots -- 6,560 bytes of .kernel_bss -- were
+# never reachable. 96 keeps more than three times the observed peak, and
+# exhaustion is fatal so the margin is deliberate. What this frees is handed
+# straight to the app segment below, which leaves the kernel heap where it was.
+CONFIG_TASK_TIMER_POOL_SIZE=64
+
+# No accelerometer or light sensor driver: the host-build drivers report a
+# still, face-up watch in the dark.
+CONFIG_ACCEL=y
+CONFIG_ACCEL_POSIX=y
+CONFIG_AMBIENT_LIGHT=y
+CONFIG_AMBIENT_LIGHT_POSIX=y
+
+CONFIG_INPUT=y

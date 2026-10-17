@@ -1,0 +1,96 @@
+# ESP32-C6 (Waveshare ESP32-C6-Touch-AMOLED-2.06) board configuration
+
+CONFIG_SOC_ESP32C6=y
+
+CONFIG_PLATFORM_ESP32C6=y
+
+CONFIG_SCREEN_COLOR_DEPTH_BITS_8=y
+
+CONFIG_UART=y
+
+CONFIG_BACKLIGHT=y
+
+CONFIG_DISPLAY=y
+CONFIG_DISPLAY_CO5300=y
+
+CONFIG_FLASH=y
+CONFIG_FLASH_ESP32C6=y
+
+# Flash is XIP-mapped at 0x42000000 on this part too, so resources are served
+# as direct pointers rather than copied through flash_read_bytes.
+CONFIG_MMAP_RESOURCES=y
+
+CONFIG_BATTERY=y
+
+
+CONFIG_EXTI=y
+
+CONFIG_GPIO=y
+
+CONFIG_RTC=y
+CONFIG_RTC_ESP32C6=y
+
+CONFIG_RNG=y
+CONFIG_RNG_QEMU=y
+
+CONFIG_TEMPERATURE=y
+CONFIG_TEMPERATURE_ESP32C6=y
+
+CONFIG_I2C=y
+
+# ES8311 speaker DAC and ES7210 microphone ADC on I2S0.
+CONFIG_SPEAKER=y
+CONFIG_SPEAKER_ESP32C6=y
+CONFIG_MIC=y
+CONFIG_MIC_ESP32C6=y
+
+CONFIG_TOUCH=y
+
+# No PULSE host on bare-metal ESP32-C6
+# CONFIG_PULSE_EVERYWHERE is not set
+
+
+# Nothing is upscaled on this board: the render geometry is 205x251 and the
+# advertised platform is emery at 200x228, so a store app is handed very nearly
+# its own screen. Contrast the C3, which needs this because chalk's 180x180 has
+# to be stretched onto a 240x240 panel.
+# CONFIG_APP_SCALING is not set
+
+# Touch also provides button input here, so it must never be powered down.
+CONFIG_TOUCH_ALWAYS_ON=y
+
+# The C3 widens every gesture window because its CST816 is read on a deferred
+# interrupt at roughly 40 samples/s. The FT3168 driver uses the same deferred
+# read and the same 20 ms re-arm, so start from the C3's numbers rather than
+# upstream's and re-tune once there is hardware to swipe at.
+CONFIG_TOUCH_TAP_MAX_DURATION_MS=400
+CONFIG_TOUCH_TAP_MOVEMENT_PX=16
+CONFIG_TOUCH_SWIPE_MIN_LENGTH_PX=20
+CONFIG_TOUCH_SWIPE_MAX_DURATION_MS=500
+CONFIG_TOUCH_SWIPE_STRAIGHTNESS_MIN_PX=30
+CONFIG_TOUCH_NAV_PAN_UPDATE_MS=0
+
+# TOUCH_APP_COORD_WIDTH follows the advertised platform and is set in
+# Kconfig.defconfig, since the two have to agree.
+
+# The C3 cut this from 192 after hardware showed the pool peaking at 28 slots.
+# The same measurement has not been made here, so leave it at the C3's proven
+# value rather than at either extreme.
+CONFIG_TASK_TIMER_POOL_SIZE=64
+
+# Bluetooth. The controller is esp-radio's, over the libble_app.a blob in
+# third_party/esp_bt/lib/esp32c6; the NimBLE host sits on top of it. As on the
+# C3, autostart stays off: the host owns the controller, and the hand-built HCI
+# path would race it over the same BleConnector.
+CONFIG_ESP_BT_CONTROLLER=y
+CONFIG_ESP_BT_RUST_CONTROLLER=y
+# CONFIG_ESP_BT_AUTOSTART is not set
+
+# No accelerometer or light sensor driver: the host-build drivers report a
+# still, face-up watch in the dark.
+CONFIG_ACCEL=y
+CONFIG_ACCEL_POSIX=y
+CONFIG_AMBIENT_LIGHT=y
+CONFIG_AMBIENT_LIGHT_POSIX=y
+
+CONFIG_INPUT=y
