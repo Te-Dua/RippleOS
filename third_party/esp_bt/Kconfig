@@ -1,0 +1,71 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# The Espressif controller as a NimBLE transport. Extends the choice in
+# subsys/bluetooth/Kconfig; the SoC defconfigs make it the default.
+choice BT_HCI
+
+config BT_HCI_ESP32
+    bool "Espressif controller through esp-radio"
+    depends on SOC_ESP32C3 || SOC_ESP32C6
+    help
+      Talk HCI to Espressif's prebuilt BLE controller, driven by
+      esp-radio, in the same image.
+
+endchoice
+
+menuconfig ESP_BT_CONTROLLER
+    bool "Espressif BLE controller"
+    depends on SOC_ESP32C3 || SOC_ESP32C6
+    help
+      Link Espressif's BLE controller for the ESP32-C3. Provides the link
+      layer that the NimBLE host runs on top of. See third_party/esp_bt/README.md
+      for provenance and the ABI constants this is pinned to.
+
+if ESP_BT_CONTROLLER
+
+config ESP_BT_AUTOSTART
+    bool "Bring the radio up automatically at boot"
+    default n
+    help
+      Initialise the controller and start advertising from the boot path
+      instead of waiting for the 'bt esp init' console command. Useful while
+      console input is not yet wired up on this port.
+
+config ESP32C3_IRAM_SIZE
+    int "IRAM carved out of SRAM for controller code (bytes)"
+    default 27648
+    help
+      The controller and PHY archives place timing-critical code in .iram1,
+      which must not be fetched over the flash cache. IRAM and data RAM are the
+      same physical SRAM seen through two bus windows, so this is taken
+      directly out of the kernel's share -- keep it tight. The archives' .iram1
+      sections total 29,704 bytes at most; check pebbleos.map and shrink.
+      The kernel's RISC-V trap entry shares this window -- it must not be
+      fetched over the flash cache either -- which is what the last grow was
+      for. Must be a multiple of eight.
+
+config ESP32C3_REV_MIN_FULL
+    int "Minimum ESP32-C3 chip revision (major * 100 + minor)"
+    default 4
+    help
+      Selects which ROM linker scripts are used. 4 means revision v0.4.
+      >= 3 pulls in the eco3 scripts, >= 101 (v1.1) the eco7 scripts.
+      Check with `esptool --port <port> chip-id`.
+
+config ESP_BT_RUST_CONTROLLER
+    bool "Drive the controller through esp-radio (Rust) instead of the C shim"
+    default n
+    help
+      Link esp-radio, the bare-metal Rust driver from esp-rs/esp-hal, in place
+      of the hand-written OSI shim in this directory. esp-radio drives the same
+      prebuilt blobs and is a proven implementation of the interface they
+      expect; the C shim reimplements it and has been subtly wrong in ways that
+      no static comparison reveals. The blob archives and ROM linker scripts are
+      shared either way -- only the OS interface differs.
+
+      Requires a Rust toolchain with the riscv32imc-unknown-none-elf target and
+      ESP_RADIO_RS_CRATE pointing at the crate. See
+      third_party/esp_radio_rs/README.md.
+
+endif # ESP_BT_CONTROLLER

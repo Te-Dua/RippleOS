@@ -67,6 +67,16 @@ if(CONFIG_NIMBLE_HCI_NRF52)
   list(APPEND defines FREERTOS=1 PEBBLEOS NRF52_SERIES)
 endif()
 
+# Host only on Espressif: the controller is their prebuilt blob, reached
+# through esp-radio, so NIMBLE_CFG_CONTROLLER stays undefined.
+if(CONFIG_BT_HCI_ESP32)
+  if(CONFIG_SOC_ESP32C3)
+    list(PREPEND includes port/include/esp32c3)
+  else()
+    list(PREPEND includes port/include/esp32c6)
+  endif()
+endif()
+
 pbl_include_directories(${includes})
 
 pbl_library_named(nimble)

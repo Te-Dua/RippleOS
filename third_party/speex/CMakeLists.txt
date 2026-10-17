@@ -65,3 +65,8 @@ pbl_library_kind(stlib)
 pbl_library_sources(${speex_sources})
 pbl_library_compile_definitions(${speex_defines})
 pbl_library_compile_options(${speex_cflags})
+if(CONFIG_SOC_ESP32C6)
+  # The encoder runs 50 times a second during dictation, at a priority above
+  # the app; at -Os it took ~18 ms of every 20 ms frame and starved the UI.
+  pbl_library_compile_options(-O2)
+endif()

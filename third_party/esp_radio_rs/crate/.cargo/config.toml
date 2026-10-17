@@ -1,0 +1,6 @@
+# No [build] target here on purpose: the triple follows the SoC (the C3 is
+# rv32imc, the C6 rv32imac) and CMake passes --target explicitly. A default
+# here would quietly win for whichever chip was listed and produce an archive
+# for the wrong instruction set.
+[unstable]
+build-std = ["core", "alloc"]

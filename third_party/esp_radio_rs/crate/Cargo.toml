@@ -1,0 +1,26 @@
+[package]
+name = "pebble_ble_rs"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+# The chip is chosen by feature rather than pinned in the dependency lines, so
+# one crate serves both parts. CMake passes --features and --target from
+# CONFIG_SOC_ESP32C*; see ../CMakeLists.txt. Building with neither selected
+# fails in esp-hal rather than silently producing an archive for the wrong
+# chip.
+[features]
+esp32c3 = ["esp-radio/esp32c3", "esp-hal/esp32c3", "esp-phy/esp32c3"]
+esp32c6 = ["esp-radio/esp32c6", "esp-hal/esp32c6", "esp-phy/esp32c6"]
+
+[dependencies]
+esp-radio = { path = "../esp-hal/esp-radio", default-features = false, features = ["ble", "unstable"] }
+esp-hal = { path = "../esp-hal/esp-hal", features = ["unstable"] }
+esp-radio-rtos-driver = { path = "../esp-hal/esp-radio-rtos-driver" }
+esp-phy = { path = "../esp-hal/esp-phy" }
+
+[profile.release]
+opt-level = "s"
+lto = true

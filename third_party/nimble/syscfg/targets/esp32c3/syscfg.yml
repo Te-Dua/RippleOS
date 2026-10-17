@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+syscfg.vals:
+    # Host-only: the controller is Espressif's prebuilt blob, driven through
+    # esp-radio. "socket" here just means "not native", which is what
+    # transport.c keys on to size the from-LL pools and to leave the
+    # controller-internal ble_mbuf_hdr off ACL mbufs.
+    BLE_TRANSPORT_LL: socket
+    # Required together: advert.c only honours a repeat-pairing request when
+    # SC_ONLY is set and IO_CAP is DISPLAY_YESNO. Bonds do not survive a
+    # reboot on this port, so the phone re-pairs often and this path matters.
+    BLE_SM_IO_CAP: 'BLE_HS_IO_DISPLAY_YESNO'
+    BLE_SM_SC_ONLY: 1
+    BLE_SM_LEGACY: 0
+    BLE_SM_MITM: 1
+    BLE_SM_LVL: 4
+    # sf32lb52 uses 60, which is roughly 16 KB -- far too much beside this
+    # board's 56,800-byte kernel heap. Start at the nrf52 figure and raise it
+    # only if throughput demands it.
+    BLE_TRANSPORT_ACL_COUNT: 10

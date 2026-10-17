@@ -24,7 +24,9 @@ endif()
 if(CONFIG_CST816_FW)
   if(CONFIG_BOARD_OBELIX)
     pbl_include_directories(${nonfree}/cst816/obelix)
-  elseif(CONFIG_BOARD_GETAFIX)
+  elseif(CONFIG_BOARD_GETAFIX OR CONFIG_SOC_ESP32C3)
+    # No ESP32-C3 blob upstream, and cst816.c never references the firmware
+    # on this SoC -- borrow getafix's directory to satisfy the include path.
     pbl_include_directories(${nonfree}/cst816/getafix)
   else()
     message(FATAL_ERROR "no CST816 firmware for board ${PBL_BOARD}")

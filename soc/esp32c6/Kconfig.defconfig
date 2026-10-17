@@ -3,6 +3,10 @@
 
 if SOC_ESP32C6
 
+choice BT_HCI
+    default BT_HCI_ESP32
+endchoice
+
 # The controller is esp-radio's, built from third_party/esp_radio_rs for this
 # chip, over the libble_app.a blob in third_party/esp_bt/lib/esp32c6.
 # Flash is memory-mapped for execute-in-place. The ROM checks for the
