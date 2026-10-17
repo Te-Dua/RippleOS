@@ -37,6 +37,8 @@
 #define UPDATE_AMOUNT         2
 #define FAILURE_PERCENT       15
 #define INITIAL_PERCENT       0
+//! How long to wait for the success animation to deliver the launch before doing it directly.
+#define APP_FETCH_LAUNCH_FALLBACK_MS 2500
 
 //! App data
 typedef struct {
@@ -53,7 +55,13 @@ typedef struct {
   EventServiceInfo connect_event_info;
 
   bool done;
+  //! The launch is driven by the success animation finishing. Latched so the fallback below and
+  //! the animation cannot both put a launch event.
+  bool launched;
+  AppTimer *launch_fallback_timer;
 } AppFetchUIData;
+
+static void prv_launch_fallback_cb(void *context);
 
 static void prv_set_progress(AppFetchUIData *data, int16_t progress) {
   progress_window_set_progress(&data->window, progress);
@@ -61,6 +69,14 @@ static void prv_set_progress(AppFetchUIData *data, int16_t progress) {
 
 // Launch the desired app
 static void prv_app_fetch_launch_app(AppFetchUIData *data) {
+  if (data->launched) {
+    return;
+  }
+  data->launched = true;
+  if (data->launch_fallback_timer) {
+    app_timer_cancel(data->launch_fallback_timer);
+    data->launch_fallback_timer = nullptr;
+  }
   // Let's launch the application we just fetched.
   PBL_LOG_DBG("App Fetch: Putting launch event");
 
@@ -88,6 +104,17 @@ static void prv_app_fetch_launch_app(AppFetchUIData *data) {
   };
 
   event_put(&launch_event);
+}
+
+//! The success animation did not deliver the launch. Do it anyway.
+static void prv_launch_fallback_cb(void *context) {
+  AppFetchUIData *data = context;
+  data->launch_fallback_timer = nullptr;
+  if (data->launched) {
+    return;
+  }
+  PBL_LOG_WRN("App fetch: success animation never finished, launching anyway");
+  prv_app_fetch_launch_app(data);
 }
 
 ///////////////////////////////
@@ -221,6 +248,12 @@ static void prv_app_fetch_event_handler(PebbleEvent *event, void *context) {
   } else if (af_event->type == AppFetchEventTypeFinish) {
     data->done = true;
     progress_window_set_result_success(&data->window);
+    /* The launch rides on the success animation's stopped handler. An animation that never
+     * finishes -- one scheduled while the compositor is mid-transition, say -- therefore strands
+     * a downloaded app on the progress screen with nothing left to arrive. Arm a fallback so the
+     * fetch completing is enough on its own. */
+    data->launch_fallback_timer =
+        app_timer_register(APP_FETCH_LAUNCH_FALLBACK_MS, prv_launch_fallback_cb, data);
     prv_app_fetch_cleanup(data);
 
     // We received an error. Fail
@@ -235,15 +268,19 @@ static void prv_click_handler(ClickRecognizerRef recognizer, void *context) {
   if (data->done) {
     app_window_stack_pop(true);
   } else {
+    PBL_LOG_WRN("App fetch cancelled from the progress window");
     app_fetch_cancel(data->install_entry.install_id);
   }
 }
 
 static void config_provider(void *context) {
   window_single_click_subscribe(BUTTON_ID_BACK, prv_click_handler);
+#ifndef CONFIG_TOUCH_ONLY_INPUT
+  // On a touch-only watch every gesture becomes a button, so cancelling on UP and SELECT would
+  // let a tap abort the download; only BACK cancels there.
   window_single_click_subscribe(BUTTON_ID_UP, prv_click_handler);
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_click_handler);
-  window_single_click_subscribe(BUTTON_ID_BACK, prv_click_handler);
+#endif
 }
 
 static void handle_init(void) {

@@ -81,6 +81,16 @@ int app_cache_app_launched(AppInstallId app_id);
 int app_cache_free_up_space(uint32_t bytes_needed);
 
 /**
+ * @brief Evict cached apps until there is room for an incoming install.
+ *
+ * Call before a transfer starts: put_bytes refuses an object larger than the free space, and
+ * nothing else frees any, so a full filesystem otherwise stays full.
+ *
+ * @param protect_id App being installed, which is never evicted.
+ */
+void app_cache_make_room_for_install(AppInstallId protect_id);
+
+/**
  * @brief Clear the whole cache and delete all cached app binaries.
  *
  * Must be called from SysWorkq.

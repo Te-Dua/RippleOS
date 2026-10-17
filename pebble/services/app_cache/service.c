@@ -55,7 +55,13 @@ PBL_LOG_MODULE_DEFINE(service_app_cache, CONFIG_SERVICE_APP_CACHE_LOG_LEVEL);
 #define APP_CACHE_MAX_SIZE 4000
 
 //! Keep enough room for the maximum sized application, plus a little more room.
+#if defined(CONFIG_BOARD_ESP32C3)
+// The whole filesystem is 896K here: a bigger reserve would evict most apps to
+// make room for one install.
+#define APP_SPACE_BUFFER PBL_KIB(128)
+#else
 #define APP_SPACE_BUFFER PBL_KIB(300)
+#endif
 
 #define MAX_PRIORITY ((uint32_t)~0)
 
@@ -90,6 +96,9 @@ typedef struct {
   EvictListNode *list;
   uint32_t bytes_needed;
   uint32_t bytes_in_list;
+  //! Excluded outright rather than merely deprioritised: the do_not_evict list only makes an entry
+  //! expensive, and an expensive entry is still taken when it is the only one left.
+  AppInstallId protect_id;
   //! Evicted only if nothing else can make room.
   const AppInstallId do_not_evict[DO_NOT_EVICT_LIST_SIZE];
   //! Never evicted: their binaries are open, and PFS croaks on removing an open file.
@@ -146,21 +155,31 @@ static void prv_trim_top_priorities(EvictListNode **list_node, uint32_t *bytes_i
   *list_node = node;
 }
 
-//! Check if we need to free up some space in the cache. If so, do it.
-static void prv_cleanup_app_cache_if_needed(void *data) {
+static int prv_free_up_space(uint32_t bytes_needed, AppInstallId protect_id);
+
+//! Bring free space back up to APP_SPACE_BUFFER if it has fallen below it. \a protect_id is the
+//! app the caller is installing or fetching, which must survive the cleanup.
+static void prv_make_room(AppInstallId protect_id) {
   struct pbl_fs_statvfs stat;
   if (pbl_fs_statvfs("/", &stat) < 0) {
     return;
   }
 
   uint32_t pfs_space = stat.f_bfree * stat.f_frsize;
-
   if (pfs_space < APP_SPACE_BUFFER) {
     const uint32_t to_free = (APP_SPACE_BUFFER - pfs_space);
-    PBL_LOG_DBG("Cache OOS: Need to free %" PRIu32 " bytes, PFS avail space: %" PRIu32 "", to_free,
-                pfs_space);
-    app_cache_free_up_space(to_free);
+    // INFO: on a board whose filesystem is smaller than one app store download this is the
+    // event that explains why an app that just installed has to be fetched again.
+    PBL_LOG_INFO("Cache OOS: Need to free %" PRIu32 " bytes, PFS avail space: %" PRIu32 "",
+                 to_free, pfs_space);
+    prv_free_up_space(to_free, protect_id);
   }
+}
+
+//! Check if we need to free up some space in the cache. If so, do it. \a data carries the app
+//! whose installation triggered this, if any, so the cleanup cannot delete it.
+static void prv_cleanup_app_cache_if_needed(void *data) {
+  prv_make_room((AppInstallId)(intptr_t)data);
 }
 
 static void prv_delete_cache_callback(void *data) {
@@ -238,6 +257,14 @@ static bool prv_is_in_list(AppInstallId id, const AppInstallId list[], uint8_t l
 //! Settings iterator function that finds the entry with the lowest calculated priority
 static bool prv_each_free_up_space(struct pbl_settings_file *file, struct pbl_settings_record *info,
                                    void *context) {
+  if (info->val_len == 0) {
+    // A deleted record, not a corrupt one. Settings files keep tombstones until the file is
+    // compacted, and every other settings_file_each callback in the tree skips them. Treating one
+    // as corruption flushes the cache -- every app binary on the watch -- and since evicting an app
+    // is exactly what leaves a tombstone behind, the first eviction wiped everything. The app then
+    // downloaded itself again, evicted something, and wiped everything again.
+    return true;
+  }
   // check entry is valid
   if ((info->key_len != sizeof(AppInstallId)) || (info->val_len != sizeof(AppCacheEntry))) {
     PBL_LOG_WRN("Invalid cache entry with key_len: %u and val_len: %u, flushing",
@@ -256,6 +283,12 @@ static bool prv_each_free_up_space(struct pbl_settings_file *file, struct pbl_se
 
   if (prv_is_in_list(id, data->never_evict, NEVER_EVICT_LIST_SIZE)) {
     return true; // continue iterating
+  }
+  if ((data->protect_id != INSTALL_ID_INVALID) && (id == data->protect_id)) {
+    // The app whose install triggered this cleanup. Freeing the space it just took defeats the
+    // install: the launch that follows finds no binary and fetches it again, into the same
+    // shortfall. Not a candidate at any price.
+    return true;
   }
 
   // create node
@@ -326,7 +359,12 @@ unlock:
 
 //! Asks the app cache to remove 'bytes_needed' bytes of application binaries to free up space
 //! for other things.
-int app_cache_free_up_space(uint32_t bytes_needed) {
+//! \a protect_id is spared regardless of its priority. An install schedules the cleanup that
+//! follows it, and the app being installed is the one about to be launched -- evicting it means
+//! the launch finds no binary, fetches it again, and installs into the same shortfall. That is a
+//! download loop the watch cannot leave, and on a filesystem this size it is the normal case
+//! rather than an edge: one app is enough to put free space under the reserve.
+static int prv_free_up_space(uint32_t bytes_needed, AppInstallId protect_id) {
   if (bytes_needed == 0) {
     return -EINVAL;
   }
@@ -343,6 +381,7 @@ int app_cache_free_up_space(uint32_t bytes_needed) {
     // we don't want to remove any default apps or quick launch apps, so keep them in a list.
     EachEvictData evict_data = (EachEvictData){
       .bytes_needed = bytes_needed,
+      .protect_id = protect_id,
       .do_not_evict =
           {
 #ifndef CONFIG_SHELL_SDK
@@ -371,8 +410,8 @@ int app_cache_free_up_space(uint32_t bytes_needed) {
     EvictListNode *node = evict_data.list;
     while (node) {
       EvictListNode *temp = node;
-      PBL_LOG_DBG("Deleting application binaries for app id: %" PRIu32 ", size: %" PRIu32, node->id,
-                  node->size);
+      PBL_LOG_INFO("Deleting application binaries for app id: %" PRIu32 ", size: %" PRIu32,
+                   node->id, node->size);
       app_cache_remove_entry(node->id);
       node = (EvictListNode *)list_pop_head((ListNode *)node);
       pbl_free(temp);
@@ -478,6 +517,14 @@ unlock:
   prv_purge_orphaned_resource_files();
 }
 
+int app_cache_free_up_space(uint32_t bytes_needed) {
+  return prv_free_up_space(bytes_needed, INSTALL_ID_INVALID);
+}
+
+void app_cache_make_room_for_install(AppInstallId protect_id) {
+  prv_make_room(protect_id);
+}
+
 //! Adds an entry with the given AppInstallId to the cache
 int app_cache_add_entry(AppInstallId app_id, uint32_t total_size) {
   int rv;
@@ -501,8 +548,11 @@ int app_cache_add_entry(AppInstallId app_id, uint32_t total_size) {
 
     pbl_settings_close(&file);
 
-    // cleanup the cache if we need to
-    pbl_sys_work_call(prv_cleanup_app_cache_if_needed, nullptr);
+    PBL_LOG_INFO("Cached app %" PRId32 ": %" PRIu32 " bytes, %" PRIu32 " free, rv=%" PRId32,
+                 app_id, total_size, get_available_pfs_space(), rv);
+
+    // cleanup the cache if we need to, sparing what we just wrote
+    pbl_sys_work_call(prv_cleanup_app_cache_if_needed, (void *)(intptr_t)app_id);
   }
 unlock:
   pbl_mutex_unlock(&s_app_cache_mutex);
@@ -536,6 +586,7 @@ unlock:
 
 //! Removes an entry with the given AppInstallId from the cache
 int app_cache_remove_entry(AppInstallId app_id) {
+
   int rv;
   pbl_mutex_lock(&s_app_cache_mutex, PBL_FOREVER);
   {
