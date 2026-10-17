@@ -1,0 +1,78 @@
+/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+#pragma once
+
+#include <pbl/util/units.h>
+
+// The 16MB part on the ESP32-C6 board, offsets from the start of the flash,
+// which is XIP-mapped at 0x42000000.
+//
+// Not the C3's map scaled up: with four times the flash, each partition is
+// sized for what it holds plus real headroom. FIRMWARE_SLOT_0 holds a ~1000K
+// image, SYSTEM_RESOURCES_BANK_0 a ~1015K pack, and FILESYSTEM is 11904K, of
+// which PFS exposes 80% for wear levelling. FILESYSTEM must start and end on
+// 64K sector boundaries, which is why the small stubs sit after it at the end.
+// Everything after a partition moves when it is resized, so changing a size
+// means reflashing the resource bank at its new offset and reformatting the
+// filesystem. Keep FIRMWARE_SLOT_0 in step with CONFIG_FW_FLASH_SIZE, and
+// SYSTEM_RESOURCES_BANK_0 with the resource size check in tools/cmake/firmware.py.
+#define PART_PTABLE_OFFSET 0x0000000
+#define PART_PTABLE_SIZE   PBL_KIB(4)
+#define PART_PTABLE        PBL_FLASH_PARTITION(PART_PTABLE)
+
+#define PART_BOOTLOADER_OFFSET 0x0001000
+#define PART_BOOTLOADER_SIZE   PBL_KIB(60)
+#define PART_BOOTLOADER        PBL_FLASH_PARTITION(PART_BOOTLOADER)
+
+#define PART_FIRMWARE_SLOT_0_OFFSET 0x0010000
+#define PART_FIRMWARE_SLOT_0_SIZE   PBL_MIB(2)
+#define PART_FIRMWARE_SLOT_0        PBL_FLASH_PARTITION(PART_FIRMWARE_SLOT_0)
+
+#define PART_SYSTEM_RESOURCES_BANK_0_OFFSET 0x0210000
+#define PART_SYSTEM_RESOURCES_BANK_0_SIZE   PBL_MIB(2)
+#define PART_SYSTEM_RESOURCES_BANK_0        PBL_FLASH_PARTITION(PART_SYSTEM_RESOURCES_BANK_0)
+
+#define PART_FILESYSTEM_OFFSET 0x0410000
+#define PART_FILESYSTEM_SIZE   PBL_KIB(12160)
+#define PART_FILESYSTEM        PBL_FLASH_PARTITION(PART_FILESYSTEM)
+
+#define PART_FIRMWARE_SLOT_1_OFFSET 0x0ff0000
+#define PART_FIRMWARE_SLOT_1_SIZE   PBL_KIB(8)
+#define PART_FIRMWARE_SLOT_1        PBL_FLASH_PARTITION(PART_FIRMWARE_SLOT_1)
+
+#define PART_SYSTEM_RESOURCES_BANK_1_OFFSET 0x0ff2000
+#define PART_SYSTEM_RESOURCES_BANK_1_SIZE   PBL_KIB(4)
+#define PART_SYSTEM_RESOURCES_BANK_1        PBL_FLASH_PARTITION(PART_SYSTEM_RESOURCES_BANK_1)
+
+#define PART_SAFE_FIRMWARE_OFFSET 0x0ff3000
+#define PART_SAFE_FIRMWARE_SIZE   PBL_KIB(4)
+#define PART_SAFE_FIRMWARE        PBL_FLASH_PARTITION(PART_SAFE_FIRMWARE)
+
+#define PART_CD_OFFSET 0x0ff4000
+#define PART_CD_SIZE   PBL_KIB(8)
+#define PART_CD        PBL_FLASH_PARTITION(PART_CD)
+
+#define PART_DEBUG_DB_OFFSET 0x0ff6000
+#define PART_DEBUG_DB_SIZE   PBL_KIB(20)
+#define PART_DEBUG_DB        PBL_FLASH_PARTITION(PART_DEBUG_DB)
+
+#define PART_MFG_RESULTS_OFFSET 0x0ffb000
+#define PART_MFG_RESULTS_SIZE   PBL_KIB(4)
+#define PART_MFG_RESULTS        PBL_FLASH_PARTITION(PART_MFG_RESULTS)
+
+#define PART_MFG_BATTERY_STATE_OFFSET 0x0ffc000
+#define PART_MFG_BATTERY_STATE_SIZE   PBL_KIB(4)
+#define PART_MFG_BATTERY_STATE        PBL_FLASH_PARTITION(PART_MFG_BATTERY_STATE)
+
+#define PART_TZINFO_OFFSET 0x0ffd000
+#define PART_TZINFO_SIZE   PBL_KIB(4)
+#define PART_TZINFO        PBL_FLASH_PARTITION(PART_TZINFO)
+
+#define PART_MFG_INFO_OFFSET 0x0ffe000
+#define PART_MFG_INFO_SIZE   PBL_KIB(4)
+#define PART_MFG_INFO        PBL_FLASH_PARTITION(PART_MFG_INFO)
+
+#define PART_SHARED_PRF_STORAGE_OFFSET 0x0fff000
+#define PART_SHARED_PRF_STORAGE_SIZE   PBL_KIB(4)
+#define PART_SHARED_PRF_STORAGE        PBL_FLASH_PARTITION(PART_SHARED_PRF_STORAGE)

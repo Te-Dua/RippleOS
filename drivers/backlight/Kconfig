@@ -27,6 +27,18 @@ rsource "Kconfig.pwm"
 rsource "Kconfig.qemu"
 rsource "Kconfig.posix"
 
+config BACKLIGHT_CO5300
+    bool "CO5300 panel brightness"
+    default y if SOC_ESP32C6
+    help
+      Brightness through the AMOLED controller's own DCS 0x51 rather than a
+      PWM channel. There is no backlight on this panel; the pixels emit.
+
+config BACKLIGHT_ESP32C3
+    bool "ESP32-C3 LEDC"
+    default y if SOC_ESP32C3
+    help
+      Support for a backlight driven by an ESP32-C3 LEDC channel.
 module = DRIVER_BACKLIGHT
 module-str = Backlight
 source "subsys/logging/Kconfig.template.log_level"

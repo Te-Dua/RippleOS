@@ -157,6 +157,16 @@ config BOARD_PARTITIONS_SINGLE_SLOT
     help
       The board uses the flash partitions of include/pbl/board/partitions_single_slot.h.
 
+config BOARD_PARTITIONS_ESP32C3
+    bool
+    help
+      The board uses the flash partitions of include/pbl/board/partitions_esp32c3.h.
+
+config BOARD_PARTITIONS_ESP32C6
+    bool
+    help
+      The board uses the flash partitions of include/pbl/board/partitions_esp32c6.h.
+
 # Source the active board's Kconfig and its per-board defaults; kconfig.py
 # exports $(BOARD), $(BOARD_REVISION), $(BOARD_CORE) and $(BOARD_VARIANT) from
 # the --board argument.

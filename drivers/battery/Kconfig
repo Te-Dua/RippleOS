@@ -8,3 +8,36 @@ config BATTERY_SIMPLE
     help
       The battery cell described in the devicetree, for chargers and fuel
       gauges to read.
+
+config BATTERY_AXP2101
+    bool "X-Powers AXP2101 PMU"
+    default y if SOC_ESP32C6
+    select BATTERY_HAS_SOC
+    help
+      Battery voltage, charge state and USB presence from the AXP2101 over
+      I2C. The part has a real battery ADC, so none of the esp32c3
+      driver's charge-integration model is needed.
+
+config BATTERY_HAS_SOC
+    bool
+    help
+      The battery driver can report a hardware state of charge through
+      battery_get_percent(). Lets the battery service use that reading
+      directly instead of estimating from the voltage curve.
+
+config BATTERY_ESP32C3
+    bool "ESP32-C3"
+    default y if SOC_ESP32C3
+    help
+      Battery driver for the ESP32-C3. USB presence is derived from the
+      USB Serial/JTAG frame counter; the board has no battery voltage
+      sense path, so voltage is reported as a fixed nominal value.
+
+config BATTERY_UNMEASURED
+    bool
+    default y if BATTERY_ESP32C3
+    help
+      The board has no cell voltage sense path, so the reported charge level
+      is a model rather than a reading. Suppresses the critical-battery
+      shutdown: an estimate that cannot see a part-charged cell must not be
+      allowed to power the watch down.

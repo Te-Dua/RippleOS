@@ -29,6 +29,18 @@ rsource "Kconfig.qemu"
 rsource "Kconfig.nrf_rramc"
 rsource "Kconfig.posix"
 
+config FLASH_ESP32C3
+    bool "ESP32-C3 Internal Flash"
+    default y if SOC_ESP32C3
+    help
+      Support for the ESP32-C3 internal SPI flash (XIP + write via SPI1).
+
+config FLASH_ESP32C6
+    bool "ESP32-C6 flash"
+    default y if SOC_ESP32C6
+    help
+      Support for the ESP32-C6 SPI flash through the ROM API.
+
 config FLASH_SHELL
     bool "Shell commands"
     default DRIVER_SHELL

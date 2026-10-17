@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig EXTI
+    bool "External Interrupt"
+    help
+      External Interrupt Drivers
+
+if EXTI
+
+config EXTI_ESP32C3
+    bool "ESP32-C3 GPIO Interrupt"
+    default y if SOC_ESP32C3
+    help
+      Support for ESP32-C3 GPIO interrupt via the interrupt matrix.
+
+config EXTI_ESP32C6
+    bool "ESP32-C6 EXTI"
+    default y if SOC_ESP32C6
+    help
+      Support for the ESP32-C6 GPIO interrupt controller.
+
+module = DRIVER_EXTI
+module-str = External Interrupt
+source "subsys/logging/Kconfig.template.log_level"
+
+endif # EXTI

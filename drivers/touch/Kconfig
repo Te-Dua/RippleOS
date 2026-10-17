@@ -23,8 +23,109 @@ rsource "Kconfig.ft6236"
 rsource "Kconfig.qemu"
 rsource "Kconfig.sdl"
 
+config TOUCH_CST816_ESP32C3
+    bool "Hynitron CST816 (ESP32-C3 board)"
+    default y if SOC_ESP32C3
+    help
+      The ESP32-C3 board's own copy of the CST816 driver. That panel's
+      controller runs its stock firmware, so there is no blob to flash, and
+      it is the watch's only input, so the driver also turns gestures into
+      buttons. Kept apart so the boards on the upstream driver are untouched.
+
+config TOUCH_FT3168
+    bool "FocalTech FT3168"
+    default y if SOC_ESP32C6
+    help
+      Support for the FocalTech FT3168 touch controller. Unlike the CST816
+      there is no firmware blob to flash, so no boot-mode I2C address.
+
 module = DRIVER_TOUCH
 module-str = Touchscreen
 source "subsys/logging/Kconfig.template.log_level"
+
+
+config TOUCH_ALWAYS_ON
+    bool "Touch sensor must stay powered"
+    help
+      Set where the touch sensor also provides button input, so it cannot be
+      powered down when no app subscribes to touch events.
+
+config TOUCH_TAP_MAX_DURATION_MS
+    int "Longest contact still read as a tap (ms)"
+    default 300
+    help
+      A finger held longer than this is a press, not a tap. The window is
+      measured over the samples the recognizer actually receives, so a sensor
+      that reports slowly spends part of it on pipeline latency and wants a
+      larger value.
+
+config TOUCH_TAP_MOVEMENT_PX
+    int "Movement budget for a tap (px)"
+    default 10
+    help
+      Per-axis drift from the touchdown point that still counts as a tap.
+      Coarse sensors and round screens need more room than a flat panel.
+
+config TOUCH_SWIPE_MIN_LENGTH_PX
+    int "Shortest path still read as a swipe (px)"
+    default 30
+    help
+      Major-axis travel a flick needs before it counts. On a small round screen
+      a thumb crossing the face covers less ground than on a flat rectangle,
+      and the samples that would have carried it further are the ones a slow
+      sensor drops.
+
+config TOUCH_SWIPE_MAX_DURATION_MS
+    int "Longest contact still read as a swipe (ms)"
+    default 300
+    help
+      Beyond this the contact is a pan, not a swipe. Same latency argument as
+      the tap window.
+
+config TOUCH_SWIPE_STRAIGHTNESS_MIN_PX
+    int "Major-axis travel before a swipe must stay straight (px)"
+    default 10
+    help
+      Below this the path is too short to judge; above it the minor-axis
+      projection must stay within half the major axis. Raise it where samples
+      are sparse, so one early off-axis sample cannot fail the whole swipe.
+
+config TOUCH_NAV_INVERT_SCROLL
+    bool "Vertical gestures move the content the way the finger goes"
+    help
+      Upstream follows the content-drag convention: a finger moving up drags the
+      content up, so the list advances downward. Set this where the watch should
+      behave the other way -- finger up walks the menu back up, as if dragging a
+      scrollbar. Applies to both the swipe-to-button bridge and the live pan, so
+      the two never disagree.
+
+config TOUCH_NAV_PAN_UPDATE_MS
+    int "Minimum spacing between live pan updates (ms)"
+    default 16
+    help
+      A pan applies at most one content offset per this interval. Setting it
+      below what the display can actually flush does not make the scroll
+      smoother -- it queues renders faster than they retire, and the content
+      falls further behind the finger. Match it to the frame time.
+
+config TOUCH_APP_COORD_WIDTH
+    int "Screen width apps for this platform assume (px, 0 to disable)"
+    default 0
+    help
+      Set where the SDK platform this watch advertises has a different screen
+      size than the panel. Store apps are built against that platform's
+      headers, and one that hardcodes screen geometry rather than reading its
+      layer bounds will hit-test taps in that geometry -- so a tap has to be
+      mapped back into it before the app sees it. Only affects apps that
+      subscribe to touch directly; navigation gestures are unaffected.
+
+config TOUCH_ONLY_INPUT
+    bool "Touch is the only input device"
+    default y if TOUCH_ALWAYS_ON
+    help
+      Set on a watch with no physical buttons. Every interaction upstream
+      reaches through a button needs a touch equivalent here, so paths that
+      would otherwise be unreachable (the watchface, which the touch service
+      declines) get a touch route of their own.
 
 endif # TOUCH

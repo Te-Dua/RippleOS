@@ -20,9 +20,20 @@ config I2C_SHELL
     help
       The i2c shell command, to list the buses, scan them and read or
       write device registers.
+config I2C_ESP32C3
+    bool "ESP32-C3 I2C Controller"
+    default y if SOC_ESP32C3
+    help
+      Support for the ESP32-C3 I2C controller (I2C_EXT0).
 
 module = DRIVER_I2C
 module-str = I2C
 source "subsys/logging/Kconfig.template.log_level"
+
+config I2C_ESP32C6
+    bool "ESP32-C6 I2C"
+    default y if SOC_ESP32C6
+    help
+      Support for the ESP32-C6 I2C controller.
 
 endif # I2C

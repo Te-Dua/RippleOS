@@ -17,6 +17,18 @@ rsource "Kconfig.qemu"
 rsource "Kconfig.npm1300"
 rsource "Kconfig.tca6408"
 
+config GPIO_ESP32C3
+    bool "ESP32-C3 GPIO"
+    default y if SOC_ESP32C3
+    help
+      Support for the ESP32-C3 GPIO controller.
+
+config GPIO_ESP32C6
+    bool "ESP32-C6 GPIO"
+    default y if SOC_ESP32C6
+    help
+      Support for the ESP32-C6 GPIO controller.
+
 config GPIO_SHELL
     bool "Shell commands"
     default DRIVER_SHELL

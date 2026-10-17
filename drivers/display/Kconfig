@@ -23,6 +23,19 @@ rsource "Kconfig.sharp_memory"
 rsource "Kconfig.qemu"
 rsource "Kconfig.sdl"
 
+config DISPLAY_CO5300
+    bool "Chipone CO5300 AMOLED"
+    default y if SOC_ESP32C6
+    help
+      410x502 AMOLED over QSPI. The framebuffer is half that in each axis
+      and the driver doubles every pixel into a 2x2 block.
+
+config DISPLAY_GC9A01
+    bool "GC9A01 Round LCD (ESP32-C3 SPI)"
+    default y if SOC_ESP32C3
+    help
+      Support for the GC9A01 240x240 round IPS LCD via ESP32-C3 SPI.
+
 config DISPLAY_SHELL
     bool "Shell commands"
     default DRIVER_SHELL

@@ -17,4 +17,8 @@
 #include "partitions_dual_slot.h"
 #elifdef CONFIG_BOARD_PARTITIONS_SINGLE_SLOT
 #include "partitions_single_slot.h"
+#elifdef CONFIG_BOARD_PARTITIONS_ESP32C3
+#include "partitions_esp32c3.h"
+#elifdef CONFIG_BOARD_PARTITIONS_ESP32C6
+#include "partitions_esp32c6.h"
 #endif

@@ -9,3 +9,6 @@ pbl_library_sources_ifdef(CONFIG_BACKLIGHT_PWM pwm.c)
 pbl_library_sources_ifdef(CONFIG_BACKLIGHT_QEMU qemu.c)
 pbl_library_sources_ifdef(CONFIG_BACKLIGHT_POSIX posix.c)
 pbl_library_sources_ifdef(CONFIG_BACKLIGHT_SHELL shell.c)
+# ESP32 panels
+pbl_library_sources_ifdef(CONFIG_BACKLIGHT_CO5300 co5300.c)
+pbl_library_sources_ifdef(CONFIG_BACKLIGHT_ESP32C3 esp32c3.c)

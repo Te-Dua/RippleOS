@@ -20,4 +20,16 @@ rsource "Kconfig.sf32lb"
 rsource "Kconfig.stm32h7_adc"
 rsource "Kconfig.sim"
 
+config TEMP_ESP32C3
+    bool "Espressif ESP32-C3"
+    default y if SOC_ESP32C3
+    help
+      Support for the ESP32-C3 on-die temperature sensor.
+
+config TEMP_ESP32C6
+    bool "ESP32-C6 temperature"
+    default y if SOC_ESP32C6
+    help
+      Support for the ESP32-C6 internal temperature sensor.
+
 endif # TEMP

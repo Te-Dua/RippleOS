@@ -7,6 +7,7 @@ rsource "base/Kconfig"
 rsource "adc/Kconfig"
 rsource "als/Kconfig"
 rsource "audio/Kconfig"
+rsource "audio_i2s/Kconfig"
 rsource "backlight/Kconfig"
 rsource "battery/Kconfig"
 rsource "can/Kconfig"
@@ -17,6 +18,7 @@ rsource "crypto/Kconfig"
 rsource "display/Kconfig"
 rsource "display_bridge/Kconfig"
 rsource "dma/Kconfig"
+rsource "exti/Kconfig"
 rsource "flash/Kconfig"
 rsource "gpio/Kconfig"
 rsource "gpu/Kconfig"
@@ -59,3 +61,8 @@ rsource "vibe/Kconfig"
 rsource "watchdog/Kconfig"
 
 endmenu
+
+config OTP_SLOTS_STANDARD
+    bool
+    help
+      Board uses the standard 3-slot OTP layout (HWVER, SERIAL, PCBA_SERIAL).
