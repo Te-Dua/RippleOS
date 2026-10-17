@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2024 Google LLC */
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#include <process_management/arm_thumb_interp.h>
 #include <pbl/logging/logging.h>
 #include <pbl/pp/protocol.h>
 
@@ -91,27 +92,27 @@ AppMessageInboxReceived app_message_register_inbox_received(
     AppMessageInboxReceived received_callback) {
   AppMessageCtx *app_message_ctx = app_state_get_app_message_ctx();
   AppMessageInboxReceived retval = app_message_ctx->inbox.received_callback;
-  app_message_ctx->inbox.received_callback = received_callback;
+  app_message_ctx->inbox.received_callback = ARM_INTERP_WRAP_FP(received_callback);
   return retval;
 }
 
 AppMessageInboxDropped app_message_register_inbox_dropped(AppMessageInboxDropped dropped_callback) {
   AppMessageCtx *app_message_ctx = app_state_get_app_message_ctx();
   AppMessageInboxDropped retval = app_message_ctx->inbox.dropped_callback;
-  app_message_ctx->inbox.dropped_callback = dropped_callback;
+  app_message_ctx->inbox.dropped_callback = ARM_INTERP_WRAP_FP(dropped_callback);
   return retval;
 }
 
 AppMessageOutboxSent app_message_register_outbox_sent(AppMessageOutboxSent sent_callback) {
   AppMessageOutboxSent retval = app_state_get_app_message_ctx()->outbox.sent_callback;
-  app_state_get_app_message_ctx()->outbox.sent_callback = sent_callback;
+  app_state_get_app_message_ctx()->outbox.sent_callback = ARM_INTERP_WRAP_FP(sent_callback);
   return retval;
 }
 
 AppMessageOutboxFailed app_message_register_outbox_failed(AppMessageOutboxFailed failed_callback) {
   AppMessageCtx *app_message_ctx = app_state_get_app_message_ctx();
   AppMessageOutboxFailed retval = app_message_ctx->outbox.failed_callback;
-  app_message_ctx->outbox.failed_callback = failed_callback;
+  app_message_ctx->outbox.failed_callback = ARM_INTERP_WRAP_FP(failed_callback);
   return retval;
 }
 

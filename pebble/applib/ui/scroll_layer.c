@@ -15,6 +15,7 @@
 #include <applib/ui/shadows.h>
 #include <applib/ui/window.h>
 #include <process_management/app_manager.h>
+#include <process_management/arm_thumb_interp.h>
 
 #ifdef CONFIG_TOUCH
 #include <pbl/util/testing.h>
@@ -763,6 +764,9 @@ void scroll_layer_set_click_config_onto_window(ScrollLayer *scroll_layer, struct
 }
 
 void scroll_layer_set_callbacks(ScrollLayer *scroll_layer, ScrollLayerCallbacks callbacks) {
+  callbacks.click_config_provider = ARM_INTERP_WRAP_FP(callbacks.click_config_provider);
+  callbacks.content_offset_changed_handler =
+      ARM_INTERP_WRAP_FP(callbacks.content_offset_changed_handler);
   scroll_layer->callbacks = callbacks;
 }
 

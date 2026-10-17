@@ -12,6 +12,7 @@
 #include <applib/graphics/framebuffer.h>
 #include <kernel/events.h>
 #include <process_state/app_state/app_state.h>
+#include <process_management/arm_thumb_interp.h>
 
 static void prv_handle_unobstructed_area_event(PebbleEvent *event, void *context);
 static void prv_origin_y_to_area(int16_t origin_y, GRect *area_out);
@@ -180,6 +181,9 @@ bool unobstructed_area_service_has_requested_area(UnobstructedAreaState *state) 
 }
 
 void app_unobstructed_area_service_subscribe(UnobstructedAreaHandlers handlers, void *context) {
+  handlers.will_change = ARM_INTERP_WRAP_FP(handlers.will_change);
+  handlers.change = ARM_INTERP_WRAP_FP(handlers.change);
+  handlers.did_change = ARM_INTERP_WRAP_FP(handlers.did_change);
   unobstructed_area_service_subscribe(app_state_get_unobstructed_area_state(), &handlers, context);
 }
 

@@ -18,6 +18,11 @@ pbl_clar_test(test_utf8_iterator
     pebble/applib/graphics/utf8.c
 )
 
+pbl_clar_test(test_arm_thumb_isa
+  SOURCES
+    src/fw/process_management/arm_thumb_isa.c
+)
+
 pbl_clar_test(test_codepoint
   SOURCES
     pebble/applib/fonts/codepoint.c

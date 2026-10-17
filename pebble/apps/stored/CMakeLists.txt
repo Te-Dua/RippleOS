@@ -78,6 +78,12 @@ if(ld_help MATCHES "--no-warn-rwx-segments")
   set(app_rwx_flags -Wl,--no-warn-rwx-segments)
 endif()
 
+# On RISC-V the apps still have to be ARM binaries, which needs a second
+# compiler; arm_cross.cmake drives it.
+if(CONFIG_RISCV32)
+  include(${CMAKE_CURRENT_SOURCE_DIR}/arm_cross.cmake)
+endif()
+
 function(pbl_stored_app name)
   set(app_bin ${CMAKE_CURRENT_BINARY_DIR}/${name})
   set(app_ldscript ${CMAKE_CURRENT_SOURCE_DIR}/pebble_app.ld)
@@ -100,6 +106,12 @@ function(pbl_stored_app name)
 
   file(GLOB_RECURSE sources CONFIGURE_DEPENDS ${name}/src/*.c)
 
+  if(CONFIG_RISCV32)
+    pbl_stored_app_arm(${name} ${app_bin}
+                       "${sources};${app_bin}/appinfo.auto.c"
+                       ${app_ldscript} "${app_rwx_flags}")
+    set(app_objcopy ${PBL_APP_ARM_OBJCOPY})
+  else()
   add_executable(stored_app_${name} ${sources} ${app_bin}/appinfo.auto.c)
   set_target_properties(stored_app_${name} PROPERTIES
     OUTPUT_NAME pebble-app
@@ -129,11 +141,13 @@ function(pbl_stored_app name)
   )
   set_property(TARGET stored_app_${name} APPEND PROPERTY
     LINK_DEPENDS ${app_ldscript})
+  set(app_objcopy ${CMAKE_OBJCOPY})
+  endif()
 
   set(elf ${app_bin}/pebble-app.elf)
   add_custom_command(
     OUTPUT ${app_bin}/pebble-app.raw.bin
-    COMMAND ${CMAKE_OBJCOPY} -S -R .stack -R .priv_bss -R .bss -R .retained
+    COMMAND ${app_objcopy} -S -R .stack -R .priv_bss -R .bss -R .retained
             -O binary ${elf} ${app_bin}/pebble-app.raw.bin
     DEPENDS stored_app_${name}
     VERBATIM

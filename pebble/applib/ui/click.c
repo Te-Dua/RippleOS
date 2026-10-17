@@ -6,6 +6,7 @@
 #include "click_internal.h"
 #include "window_stack_private.h"
 
+#include <process_management/arm_thumb_interp.h>
 #include <stddef.h>
 
 #include <pbl/util/size.h>
@@ -66,7 +67,7 @@ static bool prv_dispatch_event(ClickRecognizer *recognizer, ClickHandlerOffset h
         context = recognizer->config.context;
       }
 
-      handler(recognizer, context);
+      ARM_INTERP_CALL_OR(handler, recognizer, context, 0, 0, handler(recognizer, context));
     }
 
     if (needs_reset) {

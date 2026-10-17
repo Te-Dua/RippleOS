@@ -3,6 +3,8 @@
 
 #include "app.h"
 
+#include <console/dbgserial.h>
+#include <process_management/arm_thumb_interp.h>
 #include <pbl/logging/logging.h>
 #include <pbl/mcu/fpu.h>
 #include <pbl/profiler/profiler.h>
@@ -72,6 +74,15 @@ static PBL_NOINLINE void event_loop_upkeep(void) {
   // Check to see if the most recent event caused us to pop our final window. If that's the case, we
   // need to kill ourselves.
   if (app_window_stack_count() == 0) {
+#if !defined(CONFIG_SOC_ESP32)
+    // Keeping a windowless guest alive suits a board where the ARM app is the
+    // only thing running. Here it strands the watch: a back press pops the
+    // guest's last window, the app can never exit, and nothing draws again.
+    if (arm_interp_guest_active()) {
+      dbgserial_putstr("[rv] arm_app: empty window stack, keep event_loop");
+      return;
+    }
+#endif
     PBL_LOG_DBG("No more windows, killing current app");
 
     PebbleEvent event = {
@@ -118,8 +129,9 @@ static void prv_app_button_down_handler(PebbleEvent *e, void *context) {
     return;
   }
 
-  click_recognizer_handle_button_down(
-      &app_state_get_click_manager()->recognizers[e->button.button_id]);
+  { ClickManager *cm = app_state_get_click_manager();
+    ClickRecognizer *r = &cm->recognizers[e->button.button_id];
+    click_recognizer_handle_button_down(r); }
 }
 
 static void prv_app_button_up_handler(PebbleEvent *e, void *context) {
@@ -127,8 +139,9 @@ static void prv_app_button_up_handler(PebbleEvent *e, void *context) {
     return;
   }
 
-  click_recognizer_handle_button_up(
-      &app_state_get_click_manager()->recognizers[e->button.button_id]);
+  { ClickManager *cm = app_state_get_click_manager();
+    ClickRecognizer *r = &cm->recognizers[e->button.button_id];
+    click_recognizer_handle_button_up(r); }
 }
 
 // Redraws the visible window so anything resolving theme colors while drawing picks up the new
@@ -247,7 +260,6 @@ void app_event_loop_common(void) {
   prv_legacy2_status_bar_timer_subscribe(); // a no-op on sdk3+ applications
 
   event_loop_upkeep();
-
   // Event loop:
   while (1) {
     PebbleEvent event;

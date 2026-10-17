@@ -4,6 +4,7 @@
 #include "menu_layer.h"
 
 #include "menu_layer_private.h"
+#include <process_management/arm_thumb_interp.h>
 #include "vibes.h"
 
 #include <pbl/kernel/assert.h>
@@ -1135,7 +1136,7 @@ void menu_layer_update_caches(MenuLayer *menu_layer) {
 void menu_layer_set_callbacks(MenuLayer *menu_layer, void *callback_context,
                               const MenuLayerCallbacks *callbacks) {
   if (callbacks) {
-    menu_layer->callbacks = *callbacks;
+    menu_layer->callbacks = arm_interp_wrap_menu_callbacks(*callbacks);
     PBL_ASSERTN(menu_layer->callbacks.draw_row);
     PBL_ASSERTN(menu_layer->callbacks.get_num_rows);
   }

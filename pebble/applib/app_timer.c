@@ -6,6 +6,7 @@
 
 #include <applib/app_logging.h>
 #include <applib/app_timer.h>
+#include <process_management/arm_thumb_interp.h>
 
 //! @file pebble/applib/app_timer.c
 //!
@@ -14,6 +15,7 @@
 PBL_SYSCALL(AppTimer *, app_timer_register, (VAL, uint32_t, timeout_ms),
             (VAL, AppTimerCallback, callback), (VAL, void *, callback_data)) {
   // No need to check callback_data, we only dereference it in userspace anyway.
+  callback = ARM_INTERP_WRAP_FP(callback);
   return (AppTimer *)(uintptr_t)evented_timer_register(timeout_ms, false, callback, callback_data);
 }
 
@@ -21,6 +23,7 @@ PBL_SYSCALL(AppTimer *, app_timer_register_repeatable, (VAL, uint32_t, timeout_m
             (VAL, AppTimerCallback, callback), (VAL, void *, callback_data),
             (VAL, bool, repeating)) {
   // No need to check callback_data, we only dereference it in userspace anyway.
+  callback = ARM_INTERP_WRAP_FP(callback);
   return (AppTimer *)(uintptr_t)evented_timer_register(timeout_ms, repeating, callback,
                                                        callback_data);
 }

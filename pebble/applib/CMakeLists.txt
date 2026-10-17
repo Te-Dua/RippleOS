@@ -23,7 +23,8 @@ if(CONFIG_RECOVERY_FW)
   )
 endif()
 
-if(NOT CONFIG_BOARD_GETAFIX AND NOT CONFIG_BOARD_QEMU_GABBRO AND NOT CONFIG_BOARD_NATIVE_GABBRO)
+if(NOT CONFIG_BOARD_GETAFIX AND NOT CONFIG_BOARD_QEMU_GABBRO AND NOT CONFIG_BOARD_NATIVE_GABBRO AND
+   NOT CONFIG_BOARD_ESP32C3)
   list(APPEND excl ui/window_stack_animation_round*.c)
 endif()
 
@@ -71,3 +72,10 @@ add_dependencies(pbl_generated_headers pbl_applib_malloc)
 
 pbl_library()
 pbl_library_sources(${sources} ${applib_malloc_c})
+
+# The graphics, text and UI code is where a frame's time goes, and it is tight
+# per-pixel loops that -Os handles worst. Build it for speed on the ESP32-C6,
+# where the rest of the firmware stays -Os.
+if(CONFIG_SOC_ESP32C6)
+  pbl_library_compile_options(-O2 -Wno-stringop-truncation)
+endif()

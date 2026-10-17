@@ -1,0 +1,17 @@
+{
+  "uuid": "a111d0ad-0000-4000-a000-00000000a22d",
+  "shortName": "ARM Time",
+  "longName": "ARM Time",
+  "companyName": "PebbleOS RISC-V",
+  "versionCode": 1.0,
+  "versionLabel": "1.0",
+  "watchapp": {
+    "watchface": false
+  },
+  "appKeys": {
+    "dummy": 0
+  },
+  "resources": {
+    "media": []
+  }
+}

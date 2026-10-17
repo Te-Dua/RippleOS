@@ -4,6 +4,7 @@
 #include "battery_state_service.h"
 
 #include "event_service_client.h"
+#include <process_management/arm_thumb_interp.h>
 
 #include <pbl/kernel/assert.h>
 #include <pbl/kernel/fatal.h>
@@ -13,6 +14,7 @@
 #include <process_state/app_state/app_state.h>
 #include <process_state/worker_state/worker_state.h>
 #include <syscall/syscall.h>
+#include <string.h>
 
 // ----------------------------------------------------------------------------------------------------
 static BatteryStateServiceState *prv_get_state(PebbleTask task) {
@@ -32,7 +34,10 @@ static BatteryStateServiceState *prv_get_state(PebbleTask task) {
 static void do_handle(PebbleEvent *e, void *context) {
   BatteryStateServiceState *state = prv_get_state(PebbleTask_Unknown);
   PBL_ASSERTN(state->handler != nullptr);
-  state->handler(sys_battery_get_charge_state());
+  BatteryChargeState charge = sys_battery_get_charge_state();
+  uint32_t packed = 0;
+  memcpy(&packed, &charge, sizeof(charge));
+  ARM_INTERP_CALL_OR(state->handler, packed, 0, 0, 0, state->handler(charge));
 }
 
 void battery_state_service_init(void) {
@@ -41,7 +46,7 @@ void battery_state_service_init(void) {
 
 void battery_state_service_subscribe(BatteryStateHandler handler) {
   BatteryStateServiceState *state = prv_get_state(PebbleTask_Unknown);
-  state->handler = handler;
+  state->handler = ARM_INTERP_WRAP_FP(handler);
   event_service_client_subscribe(&state->bss_info);
 }
 

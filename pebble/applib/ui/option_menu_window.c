@@ -11,6 +11,7 @@
 #include <resource/resource_ids.auto.h>
 #include <shell/system_theme.h>
 #include <shell/system_theme_style.h>
+#include <process_management/arm_thumb_interp.h>
 
 #if PBL_ROUND
 //! Space between the text and the icon, and on the left of the text
@@ -243,7 +244,16 @@ void option_menu_set_colors_follow_theme(OptionMenu *option_menu) {
 
 void option_menu_set_callbacks(OptionMenu *option_menu, const OptionMenuCallbacks *callbacks,
                                void *context) {
-  option_menu->callbacks = *callbacks;
+  if (callbacks) {
+    OptionMenuCallbacks wrapped = *callbacks;
+    wrapped.select = ARM_INTERP_WRAP_FP(wrapped.select);
+    wrapped.selection_will_change = ARM_INTERP_WRAP_FP(wrapped.selection_will_change);
+    wrapped.get_num_rows = ARM_INTERP_WRAP_FP(wrapped.get_num_rows);
+    wrapped.draw_row = ARM_INTERP_WRAP_FP(wrapped.draw_row);
+    wrapped.unload = ARM_INTERP_WRAP_FP(wrapped.unload);
+    wrapped.get_cell_height = ARM_INTERP_WRAP_FP(wrapped.get_cell_height);
+    option_menu->callbacks = wrapped;
+  }
   option_menu->context = context;
 }
 

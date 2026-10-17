@@ -69,5 +69,16 @@ for f in files:
   add_custom_target(pbl_native_sdk DEPENDS ${outputs} ${fonts_header})
 
   set(PBL_SDK_DIR ${sdk_dir} PARENT_SCOPE)
+  # The jump table's names, so the ARM interpreter can report an app's OS calls by name.
+  set(names_c ${PROJECT_BINARY_DIR}/src/fw/sdk_call_names.auto.c)
+  add_custom_command(
+    OUTPUT ${names_c}
+    COMMAND ${PYTHON_EXECUTABLE} ${PBL_BASE}/tools/cmake/sdk_call_names.py
+            --input ${PBL_PEBBLE_AUTO_C} --symbols ${symbols} --output ${names_c}
+    DEPENDS ${PBL_PEBBLE_AUTO_C} ${symbols} ${PBL_BASE}/tools/cmake/sdk_call_names.py
+    COMMENT "Generating SDK call names"
+    VERBATIM
+  )
+  set(PBL_SDK_CALL_NAMES_C ${names_c} PARENT_SCOPE)
   set(PBL_PEBBLE_AUTO_C ${PBL_PEBBLE_AUTO_C} PARENT_SCOPE)
 endfunction()

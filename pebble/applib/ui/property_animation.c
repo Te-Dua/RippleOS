@@ -4,6 +4,7 @@
 #include "animation_interpolate.h"
 #include "animation_private.h"
 #include "animation_timing.h"
+#include <process_management/arm_thumb_interp.h>
 #include "layer.h"
 #include "property_animation_private.h"
 
@@ -255,6 +256,29 @@ void property_animation_update_fixed_s32_16(PropertyAnimation *property_animatio
 static void prv_init(PropertyAnimationPrivate *property_animation,
                      const PropertyAnimationImplementation *implementation, void *subject,
                      void *from_value, void *to_value) {
+  if (arm_interp_guest_active() && implementation &&
+      (arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->base.setup) ||
+       arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->base.update) ||
+       arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->base.teardown) ||
+       arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->accessors.setter.int16) ||
+       arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->accessors.getter.int16))) {
+    static PropertyAnimationImplementation s_prop_slots[8];
+    static uint8_t s_prop_next;
+    PropertyAnimationImplementation *copy = &s_prop_slots[s_prop_next++ % 8];
+    *copy = *implementation;
+    copy->base.setup = ARM_INTERP_WRAP_FP(implementation->base.setup);
+    copy->base.update = ARM_INTERP_WRAP_FP(implementation->base.update);
+    copy->base.teardown = ARM_INTERP_WRAP_FP(implementation->base.teardown);
+    copy->accessors.setter.int16 = ARM_INTERP_WRAP_FP(implementation->accessors.setter.int16);
+    if (implementation->base.update ==
+        (AnimationUpdateImplementation)property_animation_update_grect) {
+      copy->accessors.getter.grect = ARM_INTERP_WRAP_FP_RET8(implementation->accessors.getter.grect);
+    } else {
+      copy->accessors.getter.int16 = ARM_INTERP_WRAP_FP(implementation->accessors.getter.int16);
+    }
+    implementation = copy;
+  }
+
   property_animation->animation.is_property_animation = true;
   memset(&property_animation->values, 0xff, sizeof(property_animation->values));
   property_animation->animation.implementation = (AnimationImplementation *)implementation;

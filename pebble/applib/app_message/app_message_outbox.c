@@ -3,6 +3,7 @@
 
 #include <pbl/kernel/assert.h>
 #include <pbl/kernel/fatal.h>
+#include <process_management/arm_thumb_interp.h>
 #include <pbl/logging/logging.h>
 #include <pbl/util/math.h>
 
@@ -22,11 +23,15 @@ static void prv_transition_to_accepting(AppMessageCtxOutbox *outbox) {
   outbox->phase = OUT_ACCEPTING;
   if (outbox->result == APP_MSG_OK) {
     if (outbox->sent_callback) {
-      outbox->sent_callback(&outbox->iterator, outbox->user_context);
+      ARM_INTERP_CALL_OR(outbox->sent_callback, &outbox->iterator, outbox->user_context, 0, 0,
+                         outbox->sent_callback(&outbox->iterator, outbox->user_context));
     }
   } else {
     if (outbox->failed_callback) {
-      outbox->failed_callback(&outbox->iterator, outbox->result, outbox->user_context);
+      ARM_INTERP_CALL_OR(outbox->failed_callback, &outbox->iterator, outbox->result,
+                         outbox->user_context, 0,
+                         outbox->failed_callback(&outbox->iterator, outbox->result,
+                                                 outbox->user_context));
     }
   }
 }

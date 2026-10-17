@@ -5,6 +5,7 @@
 #include "animation_timing.h"
 #include "property_animation_private.h"
 
+#include <process_management/arm_thumb_interp.h>
 #include <string.h>
 
 #include <pbl/kernel/assert.h>
@@ -1099,6 +1100,13 @@ Animation *animation_private_animation_init(AnimationPrivate *animation) {
 }
 
 // -------------------------------------------------------------------------------------------
+// Minimum inter-frame delay on ESP32-C3. The bit-banged display makes
+// frames cost >33ms, so the standard controller drives delay to zero and
+// frames run back-to-back (92% CPU, brownout risk). A small fixed floor
+// yields the CPU without the ratcheting problem of feeding frame_interval
+// back into the delay.
+#define ANIMATION_ESP32C3_MIN_FRAME_DELAY_MS 1
+
 void animation_private_timer_callback(void *context) {
   AnimationState *state = (AnimationState *)context;
   const uint32_t now = prv_get_ms_since_system_start();
@@ -1116,8 +1124,16 @@ void animation_private_timer_callback(void *context) {
   const int32_t frame_interval_ms = serial_distance32(state->aux->last_frame_time_ms, now);
   const int32_t error_ms = frame_interval_ms - CONFIG_PLATFORM_ANIMATION_RENDER_INTERVAL_MS;
   const int32_t theoretic_delay_ms = state->aux->last_delay_ms - error_ms;
-  const uint32_t delay_ms = PBL_CLAMP(theoretic_delay_ms, (int32_t)0,
+  uint32_t delay_ms = PBL_CLAMP(theoretic_delay_ms, (int32_t)0,
                                       (int32_t)CONFIG_PLATFORM_ANIMATION_RENDER_INTERVAL_MS);
+
+#if defined(CONFIG_SOC_ESP32C3)
+  // The bit-banged display makes frames cost >33ms, so the standard PID
+  // controller drives the delay to zero and frames run back-to-back (92% CPU).
+  // A small fixed floor yields the CPU each frame without the ratcheting
+  // problem of the old frame_interval giveback.
+  delay_ms = MAX(delay_ms, (uint32_t)ANIMATION_ESP32C3_MIN_FRAME_DELAY_MS);
+#endif
 
   prv_reschedule_timer(state, delay_ms);
   state->aux->last_delay_ms = delay_ms;
@@ -1307,6 +1323,8 @@ bool animation_set_handlers(Animation *animation_h, AnimationHandlers handlers, 
   }
 
   animation->context = context;
+  handlers.started = ARM_INTERP_WRAP_FP(handlers.started);
+  handlers.stopped = ARM_INTERP_WRAP_FP(handlers.stopped);
   animation->handlers = handlers;
   return true;
 }
@@ -1344,6 +1362,18 @@ bool animation_set_implementation(Animation *animation_h,
     return false;
   }
 
+  if (arm_interp_guest_active() && implementation &&
+      (arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->setup) ||
+       arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->update) ||
+       arm_interp_is_guest_fn((uint32_t)(uintptr_t)implementation->teardown))) {
+    static AnimationImplementation s_impl_slots[8];
+    static uint8_t s_impl_next;
+    AnimationImplementation *copy = &s_impl_slots[s_impl_next++ % 8];
+    copy->setup = ARM_INTERP_WRAP_FP(implementation->setup);
+    copy->update = ARM_INTERP_WRAP_FP(implementation->update);
+    copy->teardown = ARM_INTERP_WRAP_FP(implementation->teardown);
+    implementation = copy;
+  }
   animation->implementation = implementation;
   return true;
 }

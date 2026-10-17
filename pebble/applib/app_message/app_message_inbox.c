@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2024 Google LLC */
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#include <process_management/arm_thumb_interp.h>
 #include <pbl/logging/logging.h>
 
 #include <applib/app_message/app_message_internal.h>
@@ -61,7 +62,8 @@ void app_message_inbox_handle_dropped_messages(uint32_t num_drops) {
   const bool is_open_and_has_handler = (inbox->is_open && inbox->dropped_callback);
   for (uint32_t i = 0; i < num_drops; ++i) {
     if (is_open_and_has_handler) {
-      inbox->dropped_callback(APP_MSG_BUSY, inbox->user_context);
+      ARM_INTERP_CALL_OR(inbox->dropped_callback, APP_MSG_BUSY, inbox->user_context, 0, 0,
+                         inbox->dropped_callback(APP_MSG_BUSY, inbox->user_context));
     }
   }
 }
@@ -94,7 +96,8 @@ void app_message_inbox_receive(struct pbl_pp_session *session, AppMessagePush *p
   dict_read_begin_from_buffer(&iterator, (const uint8_t *)&push_message->dictionary, dict_size);
 
   if (inbox->received_callback) {
-    inbox->received_callback(&iterator, inbox->user_context);
+    ARM_INTERP_CALL_OR(inbox->received_callback, &iterator, inbox->user_context, 0, 0,
+                       inbox->received_callback(&iterator, inbox->user_context));
   }
 
   // Mark data as consumed...

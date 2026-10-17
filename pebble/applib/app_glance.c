@@ -15,6 +15,7 @@
 #include <process_state/app_state/app_state.h>
 #include <resource/resource_ids.auto.h>
 #include <syscall/syscall.h>
+#include <process_management/arm_thumb_interp.h>
 
 AppGlanceResult app_glance_add_slice(AppGlanceReloadSession *session, AppGlanceSlice slice) {
   AppGlanceResult result = APP_GLANCE_RESULT_SUCCESS;
@@ -114,6 +115,7 @@ void app_glance_reload(AppGlanceReloadCallback callback, void *context) {
     AppGlanceReloadSession session = (AppGlanceReloadSession){
       .glance = glance,
     };
+    callback = ARM_INTERP_WRAP_FP(callback);
     callback(&session, APP_GLANCE_DB_MAX_SLICES_PER_GLANCE, context);
   }
 

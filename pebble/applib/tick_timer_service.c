@@ -5,6 +5,7 @@
 
 #include "event_service_client.h"
 #include "tick_timer_service_private.h"
+#include <process_management/arm_thumb_interp.h>
 
 #include <pbl/analytics/analytics.h>
 #include <pbl/kernel/assert.h>
@@ -71,7 +72,8 @@ static void do_handle(PebbleEvent *e, void *context) {
   state->last_is_24h = is_24h;
 
   if (((state->tick_units & units_changed) != 0) || state->first_tick || format_changed) {
-    state->handler(&currtime, units_changed);
+    ARM_INTERP_CALL_OR(state->handler, &currtime, units_changed, 0, 0,
+                       state->handler(&currtime, units_changed));
   }
 
   state->last_time = currtime;
@@ -86,7 +88,7 @@ void tick_timer_service_init(void) {
 
 void tick_timer_service_subscribe(TimeUnits tick_units, TickHandler handler) {
   TickTimerServiceState *state = prv_get_state(PebbleTask_Unknown);
-  state->handler = handler;
+  state->handler = ARM_INTERP_WRAP_FP(handler);
   state->tick_units = tick_units;
   state->first_tick = true;
   event_service_client_subscribe(&state->tick_service_info);

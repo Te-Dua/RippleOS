@@ -5,6 +5,7 @@
 
 #include "layer_private.h"
 
+#include <process_management/arm_thumb_interp.h>
 #include <string.h>
 
 #include <pbl/kernel/assert.h>
@@ -108,6 +109,9 @@ void layer_destroy(Layer *layer) {
 }
 
 void layer_mark_dirty(Layer *layer) {
+  if (!layer) {
+    return;
+  }
   if (layer->property_changed_proc) {
     layer->property_changed_proc(layer);
   }
@@ -232,9 +236,8 @@ void layer_render_tree(Layer *node, GContext *ctx) {
     }
 
     if (!grect_is_empty(&ctx->draw_state.clip_box)) {
-      // call the current node's render procedure
       if (node->update_proc) {
-        node->update_proc(node, ctx);
+        ARM_INTERP_CALL_OR(node->update_proc, node, ctx, 0, 0, node->update_proc(node, ctx));
       }
 
       // if client has forgotten to release frame buffer
@@ -260,7 +263,7 @@ void layer_property_changed_tree(Layer *node) {
 
 void layer_set_update_proc(Layer *layer, LayerUpdateProc update_proc) {
   PBL_ASSERTN(layer != nullptr);
-  layer->update_proc = update_proc;
+  layer->update_proc = ARM_INTERP_WRAP_FP(update_proc);
 }
 
 void layer_set_frame(Layer *layer, const GRect *frame) {

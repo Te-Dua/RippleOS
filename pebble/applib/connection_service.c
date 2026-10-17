@@ -12,6 +12,7 @@
 #include <process_state/app_state/app_state.h>
 #include <process_state/worker_state/worker_state.h>
 #include <syscall/syscall.h>
+#include <process_management/arm_thumb_interp.h>
 
 static ConnectionServiceState *prv_get_state(void) {
   PebbleTask task = pebble_task_get_current();
@@ -34,7 +35,7 @@ static void prv_do_handle(PebbleEvent *e, void *context) {
                                                  : state->handlers.pebblekit_connection_handler);
 
   if (handler) {
-    handler(connected);
+    ARM_INTERP_CALL_OR(handler, connected, 0, 0, 0, handler(connected));
   }
 }
 
@@ -54,6 +55,10 @@ void connection_service_unsubscribe(void) {
 
 void connection_service_subscribe(ConnectionHandlers conn_handlers) {
   ConnectionServiceState *state = prv_get_state();
+  conn_handlers.pebble_app_connection_handler =
+      ARM_INTERP_WRAP_FP(conn_handlers.pebble_app_connection_handler);
+  conn_handlers.pebblekit_connection_handler =
+      ARM_INTERP_WRAP_FP(conn_handlers.pebblekit_connection_handler);
   state->handlers = conn_handlers;
   event_service_client_subscribe(&state->bcs_info);
 }

@@ -5,6 +5,7 @@
 #include "window_private.h"
 
 #include <pbl/kernel/assert.h>
+#include <process_management/arm_thumb_interp.h>
 #include <pbl/logging/logging.h>
 
 #include <applib/app_logging.h>
@@ -157,7 +158,7 @@ void window_call_handler(Window *window, WindowHandlerOffset handler_offset) {
   WindowHandler handler =
       *(WindowHandler *)(((uint8_t *)&window->window_handlers) + handler_offset);
   if (handler) {
-    handler(window);
+    ARM_INTERP_CALL_OR(handler, window, 0, 0, 0, handler(window));
   }
 }
 
@@ -278,7 +279,7 @@ void window_set_click_config_provider_with_context(Window *window,
                                                    ClickConfigProvider click_config_provider,
                                                    void *context) {
   PBL_ASSERTN(window);
-  window->click_config_provider = click_config_provider;
+  window->click_config_provider = ARM_INTERP_WRAP_FP(click_config_provider);
   window->click_config_context = context;
 
   if (window->on_screen && !window->is_unfocusable) {
@@ -308,7 +309,7 @@ void window_single_click_subscribe(ButtonId button_id, ClickHandler handler) {
   ClickConfig *cfg = &mgr->recognizers[button_id].config;
 
   cfg->click.repeat_interval_ms = 0;
-  cfg->click.handler = handler;
+  cfg->click.handler = ARM_INTERP_WRAP_FP(handler);
 
   if (button_id == BUTTON_ID_BACK) {
     window_set_overrides_back_button(window, true);
@@ -326,7 +327,7 @@ void window_single_repeating_click_subscribe(ButtonId button_id, uint16_t repeat
   ClickConfig *cfg = &mgr->recognizers[button_id].config;
 
   cfg->click.repeat_interval_ms = repeat_interval_ms;
-  cfg->click.handler = handler;
+  cfg->click.handler = ARM_INTERP_WRAP_FP(handler);
 }
 
 void window_multi_click_subscribe(ButtonId button_id, uint8_t min_clicks, uint8_t max_clicks,
@@ -340,7 +341,7 @@ void window_multi_click_subscribe(ButtonId button_id, uint8_t min_clicks, uint8_
   cfg->multi_click.max = (max_clicks == 0) ? min_clicks : max_clicks;
   cfg->multi_click.timeout = (timeout == 0) ? 300 : timeout;
   cfg->multi_click.last_click_only = last_click_only;
-  cfg->multi_click.handler = handler;
+  cfg->multi_click.handler = ARM_INTERP_WRAP_FP(handler);
 
   if (button_id == BUTTON_ID_BACK) {
     window_set_overrides_back_button(window, true);
@@ -367,8 +368,8 @@ void window_long_click_subscribe(ButtonId button_id, uint16_t delay_ms, ClickHan
   ClickConfig *cfg = &mgr->recognizers[button_id].config;
 
   cfg->long_click.delay_ms = (delay_ms == 0) ? 500 : delay_ms;
-  cfg->long_click.handler = down_handler;
-  cfg->long_click.release_handler = up_handler;
+  cfg->long_click.handler = ARM_INTERP_WRAP_FP(down_handler);
+  cfg->long_click.release_handler = ARM_INTERP_WRAP_FP(up_handler);
 }
 
 void window_raw_click_subscribe(ButtonId button_id, ClickHandler down_handler,
@@ -381,8 +382,8 @@ void window_raw_click_subscribe(ButtonId button_id, ClickHandler down_handler,
   ClickManager *mgr = prv_get_current_click_manager();
   ClickConfig *cfg = &mgr->recognizers[button_id].config;
 
-  cfg->raw.up_handler = up_handler;
-  cfg->raw.down_handler = down_handler;
+  cfg->raw.up_handler = ARM_INTERP_WRAP_FP(up_handler);
+  cfg->raw.down_handler = ARM_INTERP_WRAP_FP(down_handler);
   cfg->raw.context = context;
 }
 
@@ -397,6 +398,10 @@ void *window_get_click_config_context(Window *window) {
 void window_set_window_handlers(Window *window, const WindowHandlers *handlers) {
   if (handlers) {
     window->window_handlers = *handlers;
+    window->window_handlers.load = ARM_INTERP_WRAP_FP(window->window_handlers.load);
+    window->window_handlers.appear = ARM_INTERP_WRAP_FP(window->window_handlers.appear);
+    window->window_handlers.disappear = ARM_INTERP_WRAP_FP(window->window_handlers.disappear);
+    window->window_handlers.unload = ARM_INTERP_WRAP_FP(window->window_handlers.unload);
   }
 }
 
@@ -555,7 +560,8 @@ const char *window_get_debug_name(Window *window) {
 // from outside of the click config configuration callback.
 void window_call_click_config_provider(Window *window, void *context) {
   window->in_click_config_provider = true;
-  window->click_config_provider(context);
+  ARM_INTERP_CALL_OR(window->click_config_provider, context, 0, 0, 0,
+                     window->click_config_provider(context));
   window->in_click_config_provider = false;
 }
 

@@ -8,6 +8,7 @@
 
 #include <pbl/kernel/assert.h>
 #include <pbl/kernel/fatal.h>
+#include <process_management/arm_thumb_interp.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/activity/activity.h>
 #include <pbl/services/hrm/hrm_manager.h>
@@ -752,7 +753,8 @@ static void prv_check_and_generate_metric_alert(HealthServiceState *state, Healt
   bool went_above = ((value > info->threshold) && (info->prior_reading < info->threshold));
   bool went_below = ((value < info->threshold) && (info->prior_reading > info->threshold));
   if (went_above || went_below) {
-    state->event_handler(HealthEventMetricAlert, state->context);
+    ARM_INTERP_CALL_OR(state->event_handler, HealthEventMetricAlert, state->context, 0, 0,
+                       state->event_handler(HealthEventMetricAlert, state->context));
     info->prior_reading = value;
   }
 }
@@ -792,7 +794,8 @@ PBL_T_STATIC void prv_health_event_handler(PebbleEvent *e, void *context) {
     }
   }
 
-  state->event_handler(e->health_event.type, state->context);
+  ARM_INTERP_CALL_OR(state->event_handler, e->health_event.type, state->context, 0, 0,
+                     state->event_handler(e->health_event.type, state->context));
 
   // If we crossed an alert threshold, generate a metric alert event
   if (state->cache) {
@@ -1153,7 +1156,7 @@ bool health_service_events_subscribe(HealthEventHandler handler, void *context) 
   if (!state) {
     return false;
   }
-  state->event_handler = handler;
+  state->event_handler = ARM_INTERP_WRAP_FP(handler);
   state->context = context;
   event_service_client_subscribe(&state->health_event_service_info);
 
