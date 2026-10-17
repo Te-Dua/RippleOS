@@ -18,8 +18,8 @@
 
 static void prv_put_event_from_process(PebbleTask task, PebbleEvent *event) {
   if (!event_try_put_from_process(task, event)) {
-    PBL_LOG_WRN("%s: From app queue is full! Dropped %p! Killing App",
-                (task == PebbleTask_App ? "App" : "Worker"), event);
+    PBL_LOG_WRN("%s: From app queue is full! Dropped type %d! Killing App",
+                (task == PebbleTask_App ? "App" : "Worker"), (int)event->type);
     pbl_syscall_fail();
   }
 }

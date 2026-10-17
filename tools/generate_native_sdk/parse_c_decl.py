@@ -106,7 +106,13 @@ def is_node_kind_a_type_decl(kind):
 
 
 def get_node_spelling(node):
-    return clang.cindex.conf.lib.clang_getCursorSpelling(node)
+    # Use the binding's property rather than calling clang_getCursorSpelling
+    # through conf.lib directly. Newer python bindings no longer attach the
+    # CXString -> str conversion to raw conf.lib calls, so the direct call
+    # returns a _CXString object that compares equal to nothing. Every symbol
+    # lookup then silently missed and the generator reported all ~900 exports
+    # as "Missing export".
+    return node.spelling
 
 
 def get_comment_range(node):

@@ -75,7 +75,12 @@ void debounced_connection_service_init(void) {
 
   // initial state of the connections
   s_debounced_state_is_connected[MobileAppDebounce] = (pbl_pp_session_get_system() != nullptr);
+#if defined(CONFIG_RISCV)
+  // No app is running yet, and app_session_get_current() would dereference the missing app md.
+  s_debounced_state_is_connected[PebbleKitDebounce] = false;
+#else
   s_debounced_state_is_connected[PebbleKitDebounce] = (app_session_get_current() != nullptr);
+#endif
 }
 
 PBL_SYSCALL(bool, sys_mobile_app_is_connected_debounced) {

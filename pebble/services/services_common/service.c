@@ -30,13 +30,25 @@ void services_common_init(void) {
   firmware_update_init();
   put_bytes_init();
   poll_remote_init();
+#if !defined(CONFIG_RISCV)
+  // RISC-V: no accelerometer on QEMU virt or on the ESP32-C3 board.
   accel_manager_init();
+#elif defined(CONFIG_SOC_ESP32)
+  // No accelerometer hardware, but ARM apps may call
+  // accel_data_service_subscribe() which locks the mutex.
+#endif
+  // Needed even where the backlight is stubbed out: light_init() creates the
+  // service's timers, and light_enable_interaction() -- which the pairing
+  // dialog calls -- stops and starts them by id.
   light_init();
 
   pbl_cron_init();
 
+#if !defined(CONFIG_RISCV) || defined(CONFIG_SOC_ESP32)
+  // Skipped only on QEMU RISC-V, which has no Bluetooth to keep settings for.
   pbl_bt_prf_store_init();
   bt_bonding_init();
+#endif
 
 #if !defined(CONFIG_RECOVERY_FW)
   app_session_capabilities_init();
@@ -44,7 +56,12 @@ void services_common_init(void) {
 
   remote_input_init();
 
+#if !defined(CONFIG_RISCV)
+  // RISC-V: the ESP32-C3 brings its controller up from launcher_main_loop()
+  // instead, because esp-radio needs the PLL and a running scheduler;
+  // bt_ctl_init() has to follow it, since it is what calls bt_driver_start().
   bt_ctl_init();
+#endif
 
 #ifdef CONFIG_SERVICE_TOUCH
   // Gate on the same symbol that compiles touch.c and its consumers (e.g. the remote input
@@ -58,6 +75,9 @@ void services_common_init(void) {
 }
 
 static struct ServiceRunLevelSetting s_runlevel_settings[] = {
+#if !defined(CONFIG_RISCV)
+  // RISC-V: accel, light, vibe, and BT services are not initialized,
+  // so their enable/disable functions must be excluded from runlevel control.
   {
     .set_enable_fn = accel_manager_enable,
     .enable_mask = R_Stationary | R_FirmwareUpdate | R_Normal,
@@ -72,6 +92,7 @@ static struct ServiceRunLevelSetting s_runlevel_settings[] = {
     .set_enable_fn = bt_ctl_set_enabled,
     .enable_mask = R_FirmwareUpdate | R_Normal,
   },
+#endif
 #ifdef CONFIG_HRM
   {
     .set_enable_fn = hrm_manager_enable,
@@ -81,7 +102,9 @@ static struct ServiceRunLevelSetting s_runlevel_settings[] = {
 };
 
 void services_common_set_runlevel(RunLevel runlevel) {
-  for (size_t i = 0; i < PBL_ARRAY_SIZE(s_runlevel_settings); ++i) {
+  // A variable, as the table is empty on RISC-V.
+  const size_t count = PBL_ARRAY_SIZE(s_runlevel_settings);
+  for (size_t i = 0; i < count; ++i) {
     struct ServiceRunLevelSetting *service = &s_runlevel_settings[i];
     service->set_enable_fn(((1 << runlevel) & service->enable_mask) != 0);
   }

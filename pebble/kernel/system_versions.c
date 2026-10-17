@@ -107,7 +107,21 @@ static void prv_send_watch_versions(struct pbl_pp_session *session) {
   version_copy_running_fw_metadata(&versions_msg.running_fw_metadata);
   prv_fixup_firmware_metadata(&versions_msg.running_fw_metadata);
 
-  version_copy_recovery_fw_metadata(&versions_msg.recovery_fw_metadata);
+  const bool have_recovery_fw =
+      version_copy_recovery_fw_metadata(&versions_msg.recovery_fw_metadata);
+#if defined(CONFIG_REPORT_RUNNING_FW_AS_RECOVERY)
+  if (!have_recovery_fw) {
+    // This board has no PRF image, and a watch that reports none is treated by the companion
+    // app as broken: it puts the connection into recovery mode and returns before it sets up
+    // the blob databases or the locker, so nothing syncs, every app shows as incompatible, and
+    // the watch reads as "Connected (Factory)".
+    // Report the running firmware so the rest of the connection proceeds.
+    version_copy_running_fw_metadata(&versions_msg.recovery_fw_metadata);
+    versions_msg.recovery_fw_metadata.is_recovery_firmware = true;
+  }
+#else
+  (void)have_recovery_fw;
+#endif
   prv_fixup_firmware_metadata(&versions_msg.recovery_fw_metadata);
 
   // Note: Don't worry about the null terminator if it doesn't fit, the other side should deal with
@@ -162,6 +176,13 @@ static void prv_send_watch_versions(struct pbl_pp_session *session) {
   versions_msg.capabilities.multiple_language_packs_support = 1;
 #endif
   bt_local_id_copy_address(versions_msg.device_address);
+
+  // The phone decides what to send us from these bits -- weather included --
+  // so it is worth being able to see what we claimed.
+  PBL_LOG_DBG("Capabilities lo=0x%08x hi=0x%08x hw=%s",
+              (unsigned)(versions_msg.capabilities.flags & 0xffffffffu),
+              (unsigned)(versions_msg.capabilities.flags >> 32),
+              versions_msg.hw_version);
 
   versions_msg.system_resources_version = resource_get_system_version();
   resource_version_to_network_endian(&versions_msg.system_resources_version);

@@ -27,6 +27,11 @@
 #include <system/die.h>
 #include <system/reboot_reason.h>
 
+#if defined(CONFIG_RISCV)
+// Defined by the SoC; declared here because the kernel target lacks the SoC include path.
+void riscv_soc_fault_record(RebootReasonCode reason_code, uint32_t lr);
+#endif
+
 typedef struct CrashInfo {
   PebbleTask task;
   Uuid app_uuid;
@@ -114,6 +119,9 @@ static void setup_log_app_crash_info(CrashInfo crash_info) {
 extern void sys_app_fault(uint32_t lr);
 
 [[noreturn]] void trigger_fault(RebootReasonCode reason_code, uint32_t lr) {
+#if defined(CONFIG_RISCV)
+  riscv_soc_fault_record(reason_code, lr);
+#endif
   if (!pbl_is_user_context()) {
     kernel_fault(reason_code, lr);
   } else {

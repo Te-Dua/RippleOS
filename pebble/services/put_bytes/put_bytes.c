@@ -1,6 +1,8 @@
 /* SPDX-FileCopyrightText: 2024 Google LLC */
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#include <pbl/services/app_cache.h>
+#include <pbl/services/filesystem/pfs.h>
 #include <string.h>
 
 #include <pbl/kernel/assert.h>
@@ -622,6 +624,34 @@ static void prv_start_timer(uint32_t timeout_ms, bool expects_init) {
   pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_timer, PBL_MSEC(timeout_ms));
 }
 
+//! What the filesystem is actually holding. An install that cannot fit is otherwise reported as
+//! a bare size mismatch, which says nothing about whether the space is recoverable: app binaries
+//! the cache can evict look identical to databases it cannot.
+static void prv_log_pfs_usage(void) {
+  PFSFileListEntry *list = pfs_create_file_list(nullptr);
+  uint32_t total = 0;
+  for (PFSFileListEntry *e = list; e != nullptr; e = (PFSFileListEntry *)e->list_node.next) {
+    const int fd = pfs_open(e->name, OP_FLAG_READ, FILE_TYPE_STATIC, 0);
+    if (fd < 0) {
+      continue;
+    }
+    const uint32_t size = pfs_get_file_size(fd);
+    pfs_close(fd);
+    total += size;
+    PBL_LOG_INFO("  pfs %s %" PRIu32, e->name, size);
+  }
+  PBL_LOG_INFO("pfs: %" PRIu32 " bytes in files, %" PRIu32 " available", total,
+               get_available_pfs_space());
+  pfs_delete_file_list(list);
+}
+
+//! Objects that live in the filesystem alongside apps, and so can be made room for by evicting
+//! cached apps. Firmware and system resources go to their own flash banks.
+static bool prv_is_app_object(PutBytesObjectType type) {
+  return (type == ObjectWatchApp) || (type == ObjectAppResources) ||
+         (type == ObjectWatchWorker) || (type == ObjectFile);
+}
+
 static bool prv_setup_storage_for_init_request(const InitRequest *request, uint32_t index) {
   PutBytesStorageInfo *storage_info = nullptr;
 
@@ -724,6 +754,27 @@ static void prv_do_init(void) {
               (int)s_pb_state.type, s_pb_state.index, s_pb_state.total_size, s_pb_state.token);
 
   success = prv_setup_storage_for_init_request(request, index);
+
+#ifndef CONFIG_RECOVERY_FW
+  if (!success && prv_is_app_object(s_pb_state.type)) {
+    /* The size is only known here, not when the fetch was requested, so this is the first point
+     * that can free the right amount. The cache's own cleanup only frees down to a fixed reserve,
+     * which is not enough for an app whose resources are larger than that reserve. */
+    const uint32_t have = get_available_pfs_space();
+    if (s_pb_state.total_size > have) {
+      const uint32_t shortfall = s_pb_state.total_size - have;
+      PBL_LOG_INFO("PutBytes short by %" PRIu32 " bytes for a %" PRIu32 " byte object, evicting",
+                   shortfall, s_pb_state.total_size);
+      if (app_cache_free_up_space(shortfall) == S_SUCCESS) {
+        success = prv_setup_storage_for_init_request(request, index);
+      }
+      if (!success) {
+        PBL_LOG_WRN("Nothing evictable covers the shortfall; filesystem holds:");
+        prv_log_pfs_usage();
+      }
+    }
+  }
+#endif
 
   s_pb_state.start_ticks = pbl_uptime_ticks();
 

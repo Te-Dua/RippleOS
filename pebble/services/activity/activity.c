@@ -1200,7 +1200,6 @@ static bool prv_bg_request_run(ActivityBgRequest *req, ActivityBgRequestHandler 
   }
 }
 
-// ------------------------------------------------------------------------------------------------
 bool activity_init(void) {
   PBL_LOG_DBG("init");
   s_activity_state = (ActivityState){};

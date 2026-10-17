@@ -40,6 +40,13 @@
 #include <process_state/app_state/app_state.h>
 #include <resource/resource.h>
 #include <resource/resource_ids.auto.h>
+#if defined(CONFIG_RISCV) && !defined(CONFIG_RECOVERY_FW)
+#include <process_management/arm_app_task.h>
+#include <process_management/arm_thumb_interp.h>
+#ifdef CONFIG_BOARD_QEMU_RISCV
+#include <process_management/arm_app_sideload.h>
+#endif
+#endif
 #ifndef CONFIG_RECOVERY_FW
 #include <pbl/services/speaker/speaker_service.h>
 #ifdef CONFIG_SERVICE_MIC_STREAM
@@ -151,7 +158,14 @@ static void prv_app_task_main(void *entry_point) {
   }
 #endif
 
-  process_runtime_run(app_md, PebbleTask_App, entry_point, stack_top);
+#if defined(CONFIG_RISCV)
+  if (s_app_task_context.arm_guest_bytes != 0) {
+    arm_app_task_run(&s_app_task_context, entry_point);
+  } else
+#endif
+  {
+    process_runtime_run(app_md, PebbleTask_App, entry_point, stack_top);
+  }
 
   // Clean up after the app.  Remember to put only non-critical cleanup here,
   // as the app may crash or otherwise misbehave. If something really needs to
@@ -198,10 +212,17 @@ void prv_dump_start_app_info(const PebbleProcessMd *app_md) {
 }
 
 #define APP_STACK_JS_SIZE (8 * 1024)
-#if defined(CONFIG_PLATFORM_EMERY) || defined(CONFIG_PLATFORM_GABBRO)
+#if defined(CONFIG_RISCV)
+// Thumb interpretation nests inside applib (window_stack_push -> load ->
+// text_layer_create). The historical 2 KiB task stack overflows there.
+#define APP_STACK_NORMAL_SIZE (8 * 1024)
+#define APP_STACK_LEGACY_SIZE (4 * 1024)
+#elif defined(CONFIG_PLATFORM_EMERY) || defined(CONFIG_PLATFORM_GABBRO) || defined(CONFIG_PLATFORM_ESP32C3)
 #define APP_STACK_NORMAL_SIZE (4 * 1024)
+#define APP_STACK_LEGACY_SIZE (2 * 1024)
 #else
 #define APP_STACK_NORMAL_SIZE (2 * 1024)
+#define APP_STACK_LEGACY_SIZE (2 * 1024)
 #endif
 #define APP_STACK_SYSTEM_SIZE (4 * 1024)
 
@@ -248,7 +269,7 @@ static size_t prv_get_app_stack_size(const PebbleProcessMd *app_md) {
   switch (process_metadata_get_app_sdk_type(app_md)) {
     case ProcessAppSDKType_Legacy2x:
     case ProcessAppSDKType_Legacy3x:
-      return 2 * 1024;
+      return APP_STACK_LEGACY_SIZE;
     case ProcessAppSDKType_System:
       return APP_STACK_SYSTEM_SIZE;
     default:
@@ -344,6 +365,21 @@ static bool prv_app_start(const PebbleProcessMd *app_md, const void *args,
     return false;
   }
 
+#if defined(CONFIG_RISCV)
+  s_app_task_context.arm_guest_bytes = 0;
+  // Stored pebble-app.bin images are ARM Thumb. Builtin firmware apps are native RISC-V.
+  if (app_md->process_storage != ProcessStorageBuiltin) {
+    if (!memory_segment_split(&app_segment, NULL, ARM_INTERP_GUEST_STACK)) {
+      PBL_LOG_ERR("ARM guest stack does not fit");
+      return false;
+    }
+    // Cover the loaded image, the interpreter stack, and the remaining app heap
+    // so ARM STR/LDR can reach malloc'd objects.
+    s_app_task_context.arm_guest_bytes =
+        (uint32_t)((uintptr_t)app_segment.end - (uintptr_t)s_app_task_context.load_start);
+  }
+#endif
+
   const ResAppNum res_bank_num = process_metadata_get_res_bank_num(app_md);
   if (res_bank_num != SYSTEM_APP) {
     // Which resources are the app's is for its metadata to say; the store checks they are intact
@@ -366,6 +402,13 @@ static bool prv_app_start(const PebbleProcessMd *app_md, const void *args,
     PBL_LOG_ERR("App state configuration failed");
     return false;
   }
+  /* What app_state did not take is dead space: the runtime half of APP_RAM is sized for the
+   * largest AppState, and any slack here could be given to the segment -- where the app heap
+   * comes from -- at no cost to the kernel. */
+  PBL_LOG_DBG("App RAM: runtime slack %u, heap %u",
+              (unsigned)memory_segment_get_size(&app_ram),
+              (unsigned)memory_segment_get_size(&app_segment));
+
   // The remaining space in app_segment is assigned to the app's heap.
   // app_state needs to be configured before initializing the app heap
   // as the AppState struct holds the app heap.
@@ -433,8 +476,18 @@ static bool prv_app_start(const PebbleProcessMd *app_md, const void *args,
 
   s_app_task_context.task_handle = process_manager_thread_create(PebbleTask_App, &attr);
 
-  // Always notify the phone that the application is running
+#if !defined(CONFIG_RISCV) || defined(CONFIG_SOC_ESP32)
+  // The original RISC-V guard here predates this board having a Bluetooth
+  // stack: comm_session is initialised now, and the same call already runs on
+  // session open without deadlocking.
+  //
+  // The phone needs this. Its companion app starts an app's PebbleKit JS only
+  // when the watch announces that app as running and it finds the UUID in its
+  // locker (CompanionAppLifecycleManager). Without it no JS ever runs, nothing
+  // answers an app's messages, and every app that talks to the phone reports a
+  // connection error while its UI works perfectly.
   app_run_state_send_update(&app_md->uuid, RUNNING);
+#endif
 
   system_app_state_machine_register_app_launch(s_app_task_context.install_id);
 
@@ -669,6 +722,19 @@ static bool prv_app_switch(bool gracefully) {
 // ---------------------------------------------------------------------------------------------
 void app_manager_start_first_app(void) {
   const PebbleProcessMd *app_md = system_app_state_machine_system_start();
+#if defined(CONFIG_BOARD_QEMU_RISCV) && defined(CONFIG_RISCV) && !defined(CONFIG_RECOVERY_FW)
+  // A fw_cfg watchface should run immediately; it does not appear in the app list.
+  {
+    const AppInstallId sideload = arm_app_sideload_install_id();
+    if (sideload != INSTALL_ID_INVALID && app_install_is_watchface(sideload)) {
+      const PebbleProcessMd *guest = app_install_get_md(sideload, false);
+      if (guest) {
+        watchface_set_default_install_id(sideload);
+        app_md = guest;
+      }
+    }
+  }
+#endif
 #ifdef CONFIG_SHELL_SDK
   // SDK shell's system_start returns the default watchface (a flash app) when one is set.
   // If an install crashed partway through PutBytes, BlobDB has the entry and

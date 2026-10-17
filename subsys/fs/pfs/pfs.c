@@ -617,6 +617,7 @@ static PBL_NOINLINE void prv_update_last_written_page(uint16_t next_page) {
   prv_flash_read((uint8_t *)&hdr.last_written, sizeof(hdr.last_written),
                  prv_page_to_flash_offset(prev_written_page) + offsetof(PageHeader, last_written));
 
+
   if (hdr.last_written == LAST_WRITTEN_TAG) {
     hdr.last_written = LAST_WRITTEN_UNMARK;
     prv_flash_write(

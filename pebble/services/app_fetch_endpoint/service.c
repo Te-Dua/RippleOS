@@ -261,6 +261,11 @@ void app_fetch_put_bytes_event_handler(PebblePutBytesEvent *pb_event) {
 static void prv_app_fetch_binaries_sys_work_cb(void *data) {
   AppFetchInstallRequest *request = (AppFetchInstallRequest *)data;
 
+  // Make room before asking for the app. put_bytes refuses an object bigger than the free space,
+  // and the only other cleanup runs after a *successful* install -- so once the filesystem fills
+  // up, every fetch is refused at init and nothing ever frees anything again.
+  app_cache_make_room_for_install(request->app_id);
+
   // check if Bluetooth is active. If so, this will send.
   bool successful =
       0 == pbl_pp_send(pbl_pp_session_get_system(), PBL_PP_ENDPOINT_APP_FETCH, (uint8_t *)request,

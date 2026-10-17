@@ -97,7 +97,6 @@ bool resource_init_app(ResAppNum app_num, const ResourceVersion *expected_versio
 }
 
 void resource_init(void) {
-  // see if there's a system bank waiting to be loaded
   resource_storage_init();
 
   pbl_mutex_init(&s_resource_mutex);

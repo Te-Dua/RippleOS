@@ -143,6 +143,14 @@ bool worker_manager_launch_new_worker_with_args(const PebbleProcessMd *app_md, c
     return false;
   }
 
+  /* A board that reserves no WORKER_RAM has nowhere to put one. Refuse here: the segment splits
+   * below are assertions, so reaching them with an empty region reboots the watch rather than
+   * failing the launch. */
+  if ((uintptr_t)__WORKER_RAM_end__ - (uintptr_t)__WORKER_RAM__ == 0) {
+    PBL_LOG_WRN("No WORKER_RAM on this board");
+    return false;
+  }
+
   // if we are trying to start another worker, then we want to enable relaunches on crashes.
   s_worker_crash_relaunches_disabled = false;
 

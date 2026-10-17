@@ -1,6 +1,7 @@
 /* SPDX-FileCopyrightText: 2024 Google LLC */
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#include <apps/watch/kickstart/kickstart.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/battery/battery_monitor.h>
 

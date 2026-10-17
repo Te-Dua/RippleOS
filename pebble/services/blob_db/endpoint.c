@@ -344,6 +344,7 @@ void blob_db_protocol_msg_callback(struct pbl_pp_session *session, const uint8_t
   const size_t data_length = length - sizeof(BlobDBCommand);
 
   if (!s_bdb_accepting_messages) {
+    PBL_LOG_DBG("Not accepting blob_db messages yet, deferring cmd %u", cmd);
     prv_send_response(session, prv_try_read_token(data, length), BLOB_DB_TRY_LATER);
     return;
   }

@@ -43,6 +43,9 @@ typedef struct ProcessContext {
   void *load_start;
   void *load_end;
 
+  //! Writable guest map for the Thumb interpreter (code + ARM stack).
+  uint32_t arm_guest_bytes;
+
   //! Queue used to send events to the process. The process will read PebbleEvents from here using
   //! sys_get_pebble_event.
   struct pbl_msgq *to_process_event_queue;

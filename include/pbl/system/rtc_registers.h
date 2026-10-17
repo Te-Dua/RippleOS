@@ -52,7 +52,22 @@ extern bool retained_validate(void);
 extern void retained_write(uint8_t id, uint32_t value);
 extern uint32_t retained_read(uint8_t id);
 
-#elif defined(CONFIG_QEMU) || defined(CONFIG_SOC_POSIX)
+#elif defined(CONFIG_SOC_ESP32)
+/* Espressif: indices into the backup registers the RTC driver exposes through
+ * RTC_{Read,Write}BackupRegister. The C3 keeps these in RTC_CNTL; the C6 has no
+ * such block and its driver places them elsewhere, so the indices are shared
+ * but what backs them is not. */
+#define RTC_BKP_BOOTBIT_DR                      0
+#define STUCK_BUTTON_REGISTER                   1
+#define BOOTLOADER_VERSION_REGISTER             2
+#define REBOOT_REASON_REGISTER_1                3
+#define REBOOT_REASON_STUCK_TASK_PC             4
+#define REBOOT_REASON_STUCK_TASK_LR             5
+#define REBOOT_REASON_STUCK_TASK_CALLBACK       6
+#define RTC_BKP_FLASH_ERASE_PROGRESS            7
+#define SLOT_OF_LAST_LAUNCHED_APP               8
+
+#elif defined(CONFIG_QEMU) || defined(CONFIG_SOC_POSIX) || defined(CONFIG_SOC_RISCV)
 /* QEMU backup registers mapped to MMIO backup region (indices 0..15) */
 #define RTC_BKP_BOOTBIT_DR                0
 #define STUCK_BUTTON_REGISTER             1

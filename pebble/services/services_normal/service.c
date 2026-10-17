@@ -37,6 +37,9 @@
 #include <applib/event_service_client.h>
 #include <kernel/events.h>
 #include <process_management/app_install_manager.h> // FIXME: This should really be in services/
+#if defined(CONFIG_RISCV) && !defined(CONFIG_RECOVERY_FW)
+#include <process_management/arm_app_sideload.h>
+#endif
 
 #ifdef CONFIG_ORIENTATION_MANAGER
 #include <pbl/services/orientation_manager.h>
@@ -54,7 +57,8 @@
 static bool s_activity_init_deferred = false;
 static EventServiceInfo s_time_event_info;
 
-static void prv_time_set_event_handler(PebbleEvent *e, void *context) {
+// RISC-V: marked unused — activity init may be skipped depending on RTC state
+static void __attribute__((unused)) prv_time_set_event_handler(PebbleEvent *e, void *context) {
   // Check if time is now valid and activity init was deferred
   if (s_activity_init_deferred && pbl_realtime() >= MIN_VALID_TIME_TIMESTAMP) {
     // Time is now valid, initialize activity
@@ -76,7 +80,7 @@ static void prv_time_set_event_handler(PebbleEvent *e, void *context) {
   }
 }
 
-static bool prv_is_time_valid_for_activity_init(void) {
+static bool __attribute__((unused)) prv_is_time_valid_for_activity_init(void) {
   return pbl_realtime() >= MIN_VALID_TIME_TIMESTAMP;
 }
 
@@ -89,22 +93,48 @@ void services_normal_early_init(void) {
 void services_normal_init(void) {
   clock_init_prev_dst();
 
+  /* Each service is gated by the same CONFIG_SERVICE_* symbol that selects its
+   * sources in services/wscript_build, so a board that cannot run one turns it
+   * off in its defconfig and neither the code nor this call is built.
+   *
+   * This replaced a blanket `#if defined(CONFIG_RISCV) return;`, which skipped
+   * every service below it at runtime while still compiling them all in. That
+   * left services half-alive -- built, never initialised -- and each one was
+   * discovered by a NULL-mutex hang on hardware, then patched with a defensive
+   * check in the service itself. Gating them properly lets those checks go. */
+#ifdef CONFIG_SERVICE_PERSIST
   persist_service_init();
+#endif
 
   app_install_manager_init();
-
-  blob_db_init_dbs();
-  app_cache_init();
-  phone_call_service_init();
-  music_init();
-  alarm_init();
-  timeline_event_init();
-  dls_init();
-
-  wakeup_init();
-
   app_order_storage_init();
 
+#ifdef CONFIG_SERVICE_BLOB_DB
+  blob_db_init_dbs();
+#endif
+#ifdef CONFIG_SERVICE_APP_CACHE
+  app_cache_init();
+#endif
+#ifdef CONFIG_SERVICE_PHONE_CALL
+  phone_call_service_init();
+#endif
+#ifdef CONFIG_SERVICE_MUSIC
+  music_init();
+#endif
+#ifdef CONFIG_SERVICE_ALARMS
+  alarm_init();
+#endif
+#ifdef CONFIG_SERVICE_TIMELINE
+  timeline_event_init();
+#endif
+#ifdef CONFIG_SERVICE_DATA_LOGGING
+  dls_init();
+#endif
+#ifdef CONFIG_SERVICE_WAKEUP
+  wakeup_init();
+#endif
+
+#ifdef CONFIG_SERVICE_ACTIVITY
   // Check if time is valid before initializing activity
   if (prv_is_time_valid_for_activity_init()) {
     activity_init();
@@ -119,15 +149,24 @@ void services_normal_init(void) {
     };
     event_service_client_subscribe(&s_time_event_info);
   }
+#endif
 
+#ifdef CONFIG_SERVICE_NOTIFICATIONS
   notifications_init();
   alerts_init();
+#endif
+#ifdef CONFIG_SERVICE_SEND_TEXT_SERVICE
   send_text_service_init();
+#endif
+#ifdef CONFIG_SERVICE_PROTOBUF_LOG
   protobuf_log_init();
-
+#endif
+#ifdef CONFIG_SERVICE_WEATHER
   weather_service_init();
-
+#endif
+#ifdef CONFIG_SERVICE_SPEAKER
   speaker_service_init();
+#endif
 
 #ifdef CONFIG_SERVICE_MIC_MANAGER
   mic_manager_init();
@@ -142,34 +181,61 @@ void services_normal_init(void) {
   voice_init();
 #endif
 
+#ifdef CONFIG_SERVICE_APP_GLANCES
   app_glance_service_init();
+#endif
+
+#ifdef CONFIG_SERVICE_POWERMODE_SERVICE
+  powermode_service_init();
+#ifndef CONFIG_SHELL_SDK
+  powermode_service_set_enabled(shell_prefs_get_power_mode() == PowerMode_LowPower);
+#endif
+#endif
+
+#if defined(CONFIG_SOC_ESP32) && !defined(CONFIG_RECOVERY_FW)
+  /* Installs the ARM pebble-app.bin fixture into app_db. Apps built for ARM are
+   * interpreted rather than executed -- see arm_thumb_interp.c. */
+  arm_app_sideload_init();
+#endif
 }
 
 static struct ServiceRunLevelSetting s_runlevel_settings[] = {
+#ifdef CONFIG_SERVICE_WAKEUP
   {
     .set_enable_fn = wakeup_enable,
     .enable_mask = R_Stationary | R_Normal,
   },
+#endif
+#ifdef CONFIG_SERVICE_ALARMS
   {
     .set_enable_fn = alarm_service_enable_alarms,
     .enable_mask = R_LowPower | R_Stationary | R_Normal,
   },
+#endif
+#ifdef CONFIG_SERVICE_ACTIVITY
   {
     .set_enable_fn = activity_set_enabled,
     .enable_mask = R_Stationary | R_Normal,
   },
+#endif
+#ifdef CONFIG_SERVICE_STATIONARY
   {
     .set_enable_fn = stationary_run_level_enable,
     .enable_mask = R_Stationary | R_Normal,
   },
+#endif
+#ifdef CONFIG_SERVICE_DATA_LOGGING
   {
     .set_enable_fn = dls_set_send_enable_run_level,
     .enable_mask = R_Normal,
   },
+#endif
+#ifdef CONFIG_SERVICE_BLOB_DB
   {
     .set_enable_fn = blob_db_enabled,
     .enable_mask = R_Normal,
   },
+#endif
 #ifdef CONFIG_ORIENTATION_MANAGER
   {
     .set_enable_fn = orientation_manager_enable,

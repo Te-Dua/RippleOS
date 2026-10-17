@@ -115,9 +115,15 @@ static void prv_add_to_list_if_valid(WeatherDBKey *key, WeatherDBEntry *entry, v
   size_t location_index;
 
   if (!prv_get_location_index(key, prefs, &location_index)) {
+#if defined(CONFIG_BOARD_ESP32C3)
+    /* The ordering lives in watch app prefs, which the phone sends alongside
+     * weather. Show the entry anyway rather than hiding data we hold. */
+    location_index = iterator_context->count;
+#else
     uuid_to_string(key, key_string_buffer);
     PBL_LOG_WRN("Weather location %s has no known ordering! Skipping", key_string_buffer);
     return; // location not found in ordering list, skip over
+#endif
   }
 
   WeatherDataListNode *node = pbl_zalloc_check(sizeof(WeatherDataListNode));
@@ -140,17 +146,51 @@ static void prv_add_to_list_if_valid(WeatherDBKey *key, WeatherDBEntry *entry, v
   iterator_context->count++;
 }
 
+#if defined(CONFIG_BOARD_ESP32C3)
+typedef struct {
+  WeatherDBKey key;
+  bool found;
+} WeatherFirstKeyContext;
+
+static void prv_take_first_key(WeatherDBKey *key, WeatherDBEntry *entry, void *context) {
+  WeatherFirstKeyContext *ctx = context;
+  if (!ctx->found) {
+    ctx->key = *key;
+    ctx->found = true;
+  }
+}
+
+//! Without phone-supplied prefs there is no nominated default, so fall back to
+//! the first stored location instead of reporting no weather at all.
+static bool prv_get_first_stored_key(WeatherDBKey *key_out) {
+  WeatherFirstKeyContext ctx = (WeatherFirstKeyContext) {};
+  weather_db_for_each(prv_take_first_key, &ctx);
+  if (ctx.found) {
+    *key_out = ctx.key;
+  }
+  return ctx.found;
+}
+#endif
+
 static bool prv_get_default_location_key(WeatherDBKey *key_out) {
   SerializedWeatherAppPrefs *prefs = watch_app_prefs_get_weather();
   if (!prefs) {
+#if defined(CONFIG_BOARD_ESP32C3)
+    return prv_get_first_stored_key(key_out);
+#else
     PBL_LOG_ERR("No SerializedWeatherAppPrefs available!");
     return false;
+#endif
   }
 
   // Can occur if the user removes all weather locations from their mobile app
   if (prefs->num_locations == 0) {
     watch_app_prefs_destroy_weather(prefs);
+#if defined(CONFIG_BOARD_ESP32C3)
+    return prv_get_first_stored_key(key_out);
+#else
     return false;
+#endif
   }
 
   const size_t default_location_index = 0;
@@ -277,10 +317,17 @@ void weather_service_init(void) {
 WeatherDataListNode *weather_service_locations_list_create(size_t *count_out) {
   WeatherDBIteratorContext context = (WeatherDBIteratorContext){};
   SerializedWeatherAppPrefs *prefs = watch_app_prefs_get_weather();
+#if defined(CONFIG_BOARD_ESP32C3)
+  /* Missing prefs used to hide every stored forecast. Iterate regardless --
+   * prv_add_to_list_if_valid falls back to insertion order. */
+  static SerializedWeatherAppPrefs s_empty_prefs;
+  context.serialized_prefs = prefs ? prefs : &s_empty_prefs;
+#else
   if (!prefs) {
     return nullptr;
   }
   context.serialized_prefs = prefs;
+#endif
   weather_db_for_each(prv_add_to_list_if_valid, &context);
   watch_app_prefs_destroy_weather(prefs);
   *count_out = context.count;
@@ -304,7 +351,9 @@ void weather_service_locations_list_destroy(WeatherDataListNode *head) {
 }
 
 bool weather_service_supported_by_phone(void) {
-#ifdef CONFIG_QEMU
+#if defined(CONFIG_QEMU) || defined(CONFIG_BOARD_ESP32C3)
+  // The C3's companion app clears weather_app_support while setting neighbouring bits, which
+  // hides the weather app; an unsupported phone just leaves the database empty.
   return true;
 #endif
   struct pbl_pp_capabilities capabilities;

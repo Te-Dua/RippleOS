@@ -27,11 +27,11 @@
 #include <resource/resource_ids.auto.h>
 
 // The face is laid out for four displays. Any other takes the layout of the one of its shape
-// that is nearest in size.
+// that is nearest in size; the ESP32-C3's 240 round takes Gabbro's.
 #define EMERY_SCREEN_RES  (PBL_RECT && PBL_DISPLAY_HEIGHT >= 228)
 #define BASALT_SCREEN_RES (PBL_RECT && PBL_DISPLAY_HEIGHT < 228)
-#define CHALK_SCREEN_RES  (PBL_ROUND && PBL_DISPLAY_WIDTH < 260)
-#define GABBRO_SCREEN_RES (PBL_ROUND && PBL_DISPLAY_WIDTH >= 260)
+#define CHALK_SCREEN_RES  (PBL_ROUND && PBL_DISPLAY_WIDTH < 220)
+#define GABBRO_SCREEN_RES (PBL_ROUND && PBL_DISPLAY_WIDTH >= 220)
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // UI Utils
@@ -628,7 +628,6 @@ PBL_T_STATIC void prv_window_unload_handler(Window *window) {
 static void prv_main(void) {
   KickstartData *data = app_zalloc_check(sizeof(KickstartData));
   app_state_set_user_data(data);
-
   prv_update_data(data);
 
   window_init(&data->window, WINDOW_NAME("Kickstart"));

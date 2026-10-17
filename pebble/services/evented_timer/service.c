@@ -16,6 +16,8 @@
 #include <kernel/pebble_tasks.h>
 #include <process_management/app_manager.h>
 #include <syscall/syscall.h>
+#include <system/passert.h>
+#include <process_management/arm_thumb_interp.h>
 
 PBL_LOG_MODULE_DEFINE(service_evented_timer, CONFIG_SERVICE_EVENTED_TIMER_LOG_LEVEL);
 
@@ -151,7 +153,7 @@ static void prv_evented_timer_event_callback(void *data) {
     return;
   }
 
-  timer_cb(timer_cb_data);
+  ARM_INTERP_CALL_OR(timer_cb, timer_cb_data, 0, 0, 0, timer_cb(timer_cb_data));
 }
 
 //! Called on the queue's thread. From here we need to generate a callback on the client's task.
@@ -288,7 +290,7 @@ EventedTimerID evented_timer_register(uint32_t timeout_ms, bool repeating,
     .list_node = {},
     .id = id,
     .period_ticks = ticks,
-    .callback = callback,
+    .callback = ARM_INTERP_WRAP_FP(callback),
     .callback_data = data,
     .target_task = current_task,
     .repeating = repeating,

@@ -171,6 +171,25 @@ void compositor_display_update(void (*handle_update_complete_cb)(bool success)) 
   }
   // Every flush drops the mirror; the compositor restores it after an app frame's flush
   compositor_app_framebuffer_mirror_invalidate();
+#ifdef CONFIG_BOARD_ESP32C3
+  // The GC9A01 keeps its GRAM, so a row the dirty rect never covers keeps whatever the panel
+  // last received: honouring the ROI alone left two thirds of the screen showing the black
+  // fill from boot. Repaint everything on the first update and occasionally after, which
+  // heals that divergence without paying for a full frame every time -- the panel is fed by
+  // a bit-banged SPI loop, and repainting all 240 rows on every update is what this board's
+  // supply gives out under.
+  {
+    static bool s_full_repaint_done;
+    static RtcTicks s_next_full_repaint;
+    const RtcTicks now = rtc_get_ticks();
+
+    if (!s_full_repaint_done || now >= s_next_full_repaint) {
+      s_full_repaint_done = true;
+      s_next_full_repaint = now + (10 * RTC_TICKS_HZ);
+      fb->dirty_rect = (GRect){GPointZero, fb->size};
+    }
+  }
+#endif
 
   s_flush_y0 = fb->dirty_rect.origin.y;
   s_flush_y1 = fb->dirty_rect.origin.y + fb->dirty_rect.size.h - 1;

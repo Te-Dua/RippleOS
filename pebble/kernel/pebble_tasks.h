@@ -81,3 +81,6 @@ void pebble_task_assert_not_current(PebbleTask unexpected_task);
 #define PBL_ASSERT_RUNNING_FROM_EXPECTED_TASK(task)
 #endif
 #endif
+//! Log how much of each kernel task's stack has never been touched. Do not call for a task that
+//! is being torn down -- walking a dying thread's stack hangs the board.
+void pebble_task_log_stack_free(void);

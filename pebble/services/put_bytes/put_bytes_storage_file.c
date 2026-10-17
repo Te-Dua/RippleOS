@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 #include <string.h>
+#include <pbl/kernel/thread.h>
 
 #include <pbl/crc/crc.h>
 #include <pbl/fs/fs.h>
@@ -72,6 +73,13 @@ void pb_storage_file_write(PutBytesStorage *storage, uint32_t offset, const uint
   PutBytesFile *pb_file = storage->impl_data;
   if (pb_file != nullptr) {
     pbl_fs_write(&pb_file->file, buffer, length);
+#if defined(CONFIG_SOC_ESP32)
+    /* Flash erase/write disables interrupts for 20-100ms on this SoC (the
+     * firmware and PFS share the same SPI flash, so the cache must be
+     * suspended). Yield after each write to let the BLE controller process
+     * queued ACL packets; without this the link drops mid-transfer. */
+    pbl_thread_sleep(PBL_TICKS(1));
+#endif
   }
 }
 

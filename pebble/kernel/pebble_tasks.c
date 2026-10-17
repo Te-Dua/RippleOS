@@ -16,6 +16,7 @@
 #include <process_management/worker_manager.h>
 #include <system/die.h>
 #include <system/reboot_reason.h>
+#include <console/dbgserial.h>
 
 struct pbl_thread *g_task_threads[NumPebbleTask] PBL_KERNEL_READONLY_DATA = {};
 
@@ -175,6 +176,16 @@ static uint16_t prv_task_get_stack_free(PebbleTask task) {
   struct pbl_thread_stack_info info;
   pbl_thread_stack_info(g_task_threads[task], &info);
   return info.high_water;
+}
+
+void pebble_task_log_stack_free(void) {
+  // Bytes of each kernel stack never touched. Callers must not ask about a dying task.
+  char line[128];
+  dbgserial_putstr_fmt(line, sizeof(line),
+                       "[stack] main %u bg %u timers %u", (unsigned)prv_task_get_stack_free(
+                           PebbleTask_KernelMain),
+                       (unsigned)prv_task_get_stack_free(PebbleTask_KernelBackground),
+                       (unsigned)prv_task_get_stack_free(PebbleTask_NewTimers));
 }
 
 void pebble_task_suspend(PebbleTask task) {

@@ -32,6 +32,7 @@
 #include <shell/prefs.h>
 #include <shell/prefs_private.h>
 #include <shell/shell_event_loop.h>
+#include <pbl/services/touch/touch.h>
 
 extern void shell_prefs_init(void);
 
@@ -57,14 +58,21 @@ void shell_event_loop_init(void) {
   notification_window_service_init();
   app_inbox_service_init();
   app_outbox_service_init();
+  /* Registers the consumer that moves app messages from the outbox onto the
+   * Pebble Protocol. Without it an app opens AppMessage, writes a message and
+   * calls send -- all succeeding -- into a queue nobody is listening to. */
   app_message_sender_init();
+  /* Registers click handlers on KernelMain's s_click_manager so
+   * watchface_handle_button_event can dispatch SELECT/UP/DOWN/BACK. */
   watchface_init();
   timeline_peek_init();
   mic_banner_init();
+#ifdef CONFIG_ACCEL
   // Start activity tracking if enabled
   if (activity_prefs_tracking_is_enabled()) {
     activity_start_tracking(false /*test_mode*/);
   }
+#endif
   workout_service_init();
 }
 

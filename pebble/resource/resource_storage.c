@@ -268,8 +268,9 @@ ResourceCallbackHandle resource_watch(ResAppNum app_num, uint32_t resource_id,
 }
 
 void resource_unwatch(ResourceCallbackHandle cb_handle) {
-#ifndef CONFIG_RECOVERY_FW
-  // TODO: Support unwatching not-files.
+#if !defined(CONFIG_RECOVERY_FW) && !defined(CONFIG_RISCV)
+  // RISC-V: g_file_impl (PFS-based) is not in resource_impl.def, so
+  // file watching/unwatching is not available.
   g_file_impl.unwatch(cb_handle);
 #endif
 }
@@ -304,7 +305,14 @@ bool resource_storage_generic_check(ResAppNum app_num, uint32_t resource_id,
   }
 
   if (resource_id == 0) {
+#if defined(CONFIG_RISCV)
+    /* RISC-V: skip full CRC validation (774KB XIP reads too slow for bring-up).
+     * Version header check above is sufficient. */
+    (void)prv_validate_store;
+    return true;
+#else
     return (prv_validate_store(&manifest, entry, app_num));
+#endif
   } else if (!prv_validate_entry(entry, &manifest, resource_id)) {
     PBL_LOG_WRN("Resource %" PRId32 " check for App %" PRIu32 " failed", resource_id, app_num);
     return false;

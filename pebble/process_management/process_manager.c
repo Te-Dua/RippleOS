@@ -18,6 +18,9 @@
 #include <pbl/kernel/syscall.h>
 #include <pbl/kernel/types.h>
 #include <pbl/kernel/work.h>
+#include <process_management/arm_thumb_interp.h>
+#include <pbl/kernel/heap.h>
+#include <pbl/kernel/malloc.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/animation_service.h>
 #include <pbl/services/app_cache.h>
@@ -76,6 +79,22 @@ static void prv_graceful_close_timeout(PebbleTask task) {
 static bool prv_force_stop_task_if_unprivileged(ProcessContext *context) {
   pbl_thread_suspend(context->task_handle);
 
+#if defined(CONFIG_RISCV)
+  // There is no privilege split here -- every thread runs in machine mode, so
+  // the arch layer has no CONTROL.nPRIV to report, and DEFINE_SYSCALL is a
+  // direct call with no exit hook, so the syscall exit trap below can never
+  // fire. Reading a privilege bit would always say "privileged" and every
+  // forced kill would croak.
+  //
+  // Ask the interpreter instead: a guest app is safe to kill exactly while its
+  // own instructions are what is executing. A native app, or a guest stopped
+  // inside a firmware call on its behalf, still falls through to the croak --
+  // killing it could abandon kernel state mid-update.
+  if (!arm_interp_guest_stepping()) {
+    pbl_thread_resume(context->task_handle);
+    return false;
+  }
+#else
   struct pbl_thread_saved_regs regs;
   pbl_thread_saved_regs(context->task_handle, &regs);
   if ((regs.control & 0x1) == 0) {
@@ -83,6 +102,7 @@ static bool prv_force_stop_task_if_unprivileged(ProcessContext *context) {
     pbl_thread_resume(context->task_handle);
     return false;
   }
+#endif
 
   context->safe_to_kill = true;
   return true;
@@ -178,6 +198,7 @@ void process_manager_init_context(ProcessContext *context, const PebbleProcessMd
   context->kill_requested = false;
   context->args = args;
   context->user_data = 0;
+  context->arm_guest_bytes = 0;
 
   // get app launch reason and wakeup_info
   context->launch_reason = app_manager_get_launch_reason();
@@ -228,7 +249,9 @@ static bool prv_needs_fetch(AppInstallId id, const PebbleProcessMd **md, bool is
   PBL_ASSERTN(md);
 
   if (!app_cache_entry_exists(id)) {
-    PBL_LOG_DBG("Cache entry did not exist on launch attempt");
+    // Not a debug aid: on a board with no app store this is why an app silently
+    // turns into App Fetch, and the id is the only way to tell which one.
+    PBL_LOG_WRN("No cached binary for app %" PRId32 ", fetching from phone", id);
     return true;
   }
 
@@ -535,6 +558,16 @@ bool process_manager_make_process_safe_to_kill(PebbleTask task, bool gracefully)
             "Heap Usage for %s: Total Size <%dB> Used <%uB> Still allocated <%uB>",
             pebble_task_get_name(task), (int)pbl_heap_size(heap), heap->high_water_mark,
             heap->current_size);
+
+#if defined(CONFIG_RISCV) && !defined(UNITTEST)
+    // The reservations the app segment competes with. Plain field reads only: walking the heap
+    // or this app's dying stack from here hangs the ESP boards.
+    const Heap *const kheap = kernel_heap_get();
+    APP_LOG(APP_LOG_LEVEL_INFO, "timers peak %u of %u, kheap peak %u of %u",
+            (unsigned)task_timer_pool_peak(), (unsigned)task_timer_pool_size(),
+            (unsigned)kheap->high_water_mark, (unsigned)heap_size(kheap));
+    pebble_task_log_stack_free();
+#endif
   }
 
   // Let the task manager know we're done cleaning up.
