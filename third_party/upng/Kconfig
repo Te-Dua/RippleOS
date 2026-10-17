@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+config UPNG_STREAM
+    bool "Decode PNG resources from storage"
+    default y if RISCV
+    help
+      Decode a PNG resource while reading its compressed data from storage,
+      instead of loading the whole file into the app heap first. A
+      full-screen background then needs only its decoded image in the heap,
+      which is what lets it fit on boards with a small app heap. Uses
+      upng_load_stream() from the Te-Dua/upng fork.

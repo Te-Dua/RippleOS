@@ -99,15 +99,11 @@ GBitmap *gbitmap_create_from_png_data(const uint8_t *png_data, size_t png_data_s
   return bitmap;
 }
 
-bool gbitmap_init_with_png_data(GBitmap *bitmap, const uint8_t *data, size_t data_size) {
+//! Everything after the PNG source is attached: decode, convert and hand the buffer to the bitmap.
+static bool prv_init_from_upng(GBitmap *bitmap, upng_t *upng) {
   GColor8 *palette = nullptr;
   bool retval = false;
 
-  upng_t *upng = upng_create();
-  if (!upng) {
-    goto cleanup;
-  }
-  upng_load_bytes(upng, data, data_size);
   upng_error upng_state = upng_decode_image(upng);
   if (upng_state != UPNG_EOK) {
     APP_LOG(APP_LOG_LEVEL_ERROR, (upng_state == UPNG_ENOMEM) ? PNG_MEMORY_ERROR : PNG_DECODE_ERROR);
@@ -168,6 +164,33 @@ cleanup:
   upng_destroy(upng, !retval);
   return retval;
 }
+
+bool gbitmap_init_with_png_data(GBitmap *bitmap, const uint8_t *data, size_t data_size) {
+  upng_t *upng = upng_create();
+  if (!upng) {
+    APP_LOG(APP_LOG_LEVEL_ERROR, PNG_LOAD_ERROR);
+    return false;
+  }
+  upng_load_bytes(upng, data, data_size);
+  return prv_init_from_upng(bitmap, upng);
+}
+
+#ifdef CONFIG_UPNG_STREAM
+bool gbitmap_init_with_png_stream(GBitmap *bitmap, uint8_t *head, size_t head_size,
+                                  size_t data_size,
+                                  uint32_t (*read)(void *ctx, uint8_t *buf, uint32_t offset,
+                                                   uint32_t len),
+                                  void *read_ctx) {
+  upng_t *upng = upng_create();
+  if (!upng) {
+    applib_free(head);
+    APP_LOG(APP_LOG_LEVEL_ERROR, PNG_LOAD_ERROR);
+    return false;
+  }
+  upng_load_stream(upng, head, head_size, data_size, read, read_ctx);
+  return prv_init_from_upng(bitmap, upng);
+}
+#endif
 
 static uint16_t prv_gbitmap_png_create_palette_for_grayscale(upng_t *upng, GColor8 **palette_out) {
   uint16_t palette_entries = 0;

@@ -80,6 +80,18 @@ GBitmap *gbitmap_create_from_png_data(const uint8_t *png_data, size_t png_data_s
 
 bool gbitmap_init_with_png_data(GBitmap *bitmap, const uint8_t *data, size_t data_size);
 
+#ifdef CONFIG_UPNG_STREAM
+//! Decode a PNG whose compressed data stays in storage. head holds the first head_size bytes of
+//! the file, reaching past the IDAT chunk header; the payload is read through read. Takes
+//! ownership of head, which is freed before the image is allocated.
+//! @return false if the decode failed, including when head did not reach IDAT.
+bool gbitmap_init_with_png_stream(GBitmap *bitmap, uint8_t *head, size_t head_size,
+                                  size_t data_size,
+                                  uint32_t (*read)(void *ctx, uint8_t *buf, uint32_t offset,
+                                                   uint32_t len),
+                                  void *read_ctx);
+#endif
+
 //!   @} // end addtogroup GraphicsTypes
 //! @} // end addtogroup Graphics
 

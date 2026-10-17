@@ -220,10 +220,32 @@ static GColor *prv_allocate_palette(GBitmapFormat format) {
   ((format) == GBitmapFormat8BitCircular && (size).w == PBL_DISPLAY_WIDTH && \
    (size).h == PBL_DISPLAY_HEIGHT)
 
+#if PBL_ROUND
+//! The per-row table a circular bitmap of this size needs, or nullptr if the display has none.
+//! Besides the panel's own size that includes the legacy 3x screen, which a Chalk app on a larger
+//! round panel allocates against.
+static const void *prv_circular_row_infos(GSize size, GBitmapFormat format) {
+  if (format != GBitmapFormat8BitCircular) {
+    return nullptr;
+  }
+  if ((size.w == DISP_COLS) && (size.h == DISP_ROWS)) {
+    return g_gbitmap_data_row_infos;
+  }
+  if ((size.w == LEGACY_3X_DISP_COLS) && (size.h == LEGACY_3X_DISP_ROWS)) {
+    return g_gbitmap_legacy_3x_data_row_infos;
+  }
+  return nullptr;
+}
+#endif
+
 PBL_T_STATIC size_t prv_gbitmap_size_for_data(GSize size, GBitmapFormat format) {
 #if PBL_ROUND
   if (BITMAP_FORMAT_IS_CIRCULAR_FULL_SCREEN(size, format)) {
     return DISPLAY_FRAMEBUFFER_BYTES;
+  }
+  if (prv_circular_row_infos(size, format)) {
+    // The legacy table addresses row y at y * width, so the buffer is that dense.
+    return (size_t)size.w * (size_t)size.h;
   }
 #endif
   return gbitmap_format_get_row_size_bytes(size.w, format) * size.h;
@@ -257,6 +279,10 @@ static GBitmap *prv_gbitmap_create_blank(GSize size, GBitmapFormat format) {
       applib_free(bitmap);
       return nullptr;
     }
+
+#if PBL_ROUND
+    bitmap->data_row_infos = prv_circular_row_infos(size, format);
+#endif
   }
 
   return bitmap;
@@ -284,7 +310,7 @@ static bool prv_platform_supports_format(GSize size, GBitmapFormat format) {
     case GBitmapFormat4BitPalette:
       return true;
     case GBitmapFormat8BitCircular:
-      return BITMAP_FORMAT_IS_CIRCULAR_FULL_SCREEN(size, format);
+      return prv_circular_row_infos(size, format) != nullptr;
 #endif
     default:
       return false;
@@ -457,6 +483,52 @@ static bool prv_init_with_pbi_data(GBitmap *bitmap, uint8_t *data, size_t data_s
   return true;
 }
 
+#ifdef CONFIG_UPNG_STREAM
+//! Enough for the signature, IHDR, a full 256-entry palette and its transparency table, and the
+//! IDAT chunk header. A PNG whose chunks do not fit falls back to being loaded whole.
+#define PNG_HEAD_BYTES 1280
+
+typedef struct {
+  ResAppNum app_num;
+  uint32_t resource_id;
+} PngResourceStream;
+
+static uint32_t prv_read_png_resource(void *ctx, uint8_t *buf, uint32_t offset, uint32_t len) {
+  PngResourceStream *s = ctx;
+  return sys_resource_load_range(s->app_num, s->resource_id, offset, buf, len);
+}
+
+//! Decode a PNG resource without its compressed copy resident: a full-screen background inflates
+//! to most of an app's heap, and the compressed source beside it is what makes the pair not fit.
+//! @return false if the decode failed, so the caller can load it whole.
+static bool prv_init_with_png_resource(GBitmap *bitmap, ResAppNum app_num, uint32_t resource_id,
+                                       size_t data_size) {
+  uint8_t signature[sizeof(uint32_t)];
+  if (sys_resource_load_range(app_num, resource_id, 0, signature, sizeof(signature)) !=
+          sizeof(signature) ||
+      !gbitmap_png_data_is_png(signature, sizeof(signature))) {
+    return false;
+  }
+
+  uint8_t *head = applib_malloc(PNG_HEAD_BYTES);
+  if (!head) {
+    return false;
+  }
+  if (sys_resource_load_range(app_num, resource_id, 0, head, PNG_HEAD_BYTES) != PNG_HEAD_BYTES) {
+    applib_free(head);
+    return false;
+  }
+
+  PngResourceStream stream = {
+    .app_num = app_num,
+    .resource_id = resource_id,
+  };
+  // Takes ownership of head.
+  return gbitmap_init_with_png_stream(bitmap, head, PNG_HEAD_BYTES, data_size,
+                                      prv_read_png_resource, &stream);
+}
+#endif
+
 bool gbitmap_init_with_resource_system(GBitmap *bitmap, ResAppNum app_num, uint32_t resource_id) {
   if (!bitmap) {
     return false;
@@ -465,6 +537,16 @@ bool gbitmap_init_with_resource_system(GBitmap *bitmap, ResAppNum app_num, uint3
   memset(bitmap, 0, prv_gbitmap_size());
 
   const size_t data_size = sys_resource_size(app_num, resource_id);
+
+#ifdef CONFIG_UPNG_STREAM
+  if (data_size > PNG_HEAD_BYTES) {
+    if (prv_init_with_png_resource(bitmap, app_num, resource_id, data_size)) {
+      return true;
+    }
+    // Not a PNG, or one that did not decode this way: load it whole as before.
+    memset(bitmap, 0, prv_gbitmap_size());
+  }
+#endif
   uint8_t *data = applib_resource_mmap_or_load(app_num, resource_id, 0, data_size, false);
   if (!data) {
     return false;

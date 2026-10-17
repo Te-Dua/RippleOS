@@ -39,7 +39,9 @@
 	url = https://github.com/coredevices/uzlib.git
 [submodule "third_party/upng/upng"]
 	path = third_party/upng/upng
-	url = https://github.com/coredevices/upng.git
+	# Fork of coredevices/upng carrying upng_load_stream(), which the
+	# RISC-V boards use to decode PNG resources from storage.
+	url = https://github.com/Te-Dua/upng.git
 [submodule "third_party/fff/fff"]
 	path = third_party/fff/fff
 	url = https://github.com/meekrosoft/fff

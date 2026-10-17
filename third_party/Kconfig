@@ -10,6 +10,7 @@ rsource "nimble/Kconfig"
 rsource "nonfree/Kconfig"
 
 rsource "lvgl/Kconfig"
+rsource "upng/Kconfig"
 
 config MBEDTLS
     bool "mbedTLS"
