@@ -44,7 +44,8 @@ typedef struct {
   HealthServiceState health_service_state;
 } WorkerState;
 
-static_assert(sizeof(WorkerState) <= CONFIG_WORKER_RAM_RUNTIME_SIZE);
+// A board with no worker RAM reserves no runtime for one either.
+static_assert(CONFIG_WORKER_RAM_RUNTIME_SIZE == 0 || sizeof(WorkerState) <= CONFIG_WORKER_RAM_RUNTIME_SIZE);
 
 PBL_KERNEL_READONLY_DATA static WorkerState *s_worker_state_ptr;
 

@@ -1,0 +1,70 @@
+/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+#pragma once
+
+//! ESP32-C3 crash forensics carried across a reboot in .noinit.
+//! See soc/esp32c3/fault_report.c.
+
+#include "system/reboot_reason.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+//! Fault report carried across a reboot in .noinit, so a fault is still
+//! diagnosable when the USB console is not attached (i.e. on battery).
+//! main() reports and clears it. `count` tracks consecutive faults, so a reboot
+//! loop is distinguishable from a one-off.
+typedef struct {
+  uint32_t magic;
+  uint32_t reason_code;
+  uint32_t lr;
+  uint32_t count;
+} Esp32c3FaultReport;
+
+extern Esp32c3FaultReport g_esp32c3_fault_report;
+
+#define ESP32C3_RESET_HISTORY_LEN 12
+
+//! Ring of recent reset causes (RTC_CNTL_RESET_STATE_REG & 0x3F), also in
+//! .noinit so it survives resets. This is the only way to see why the watch
+//! restarted while running on battery, where nothing is capturing the console.
+typedef struct {
+  uint32_t magic;
+  uint32_t count;                                //!< total resets recorded
+  uint8_t cause[ESP32C3_RESET_HISTORY_LEN];      //!< newest last
+} Esp32c3ResetHistory;
+
+extern Esp32c3ResetHistory g_esp32c3_reset_history;
+
+//! Appends `cause` to the ring. Called once per boot from main().
+void esp32c3_record_reset_cause(uint32_t cause);
+
+//! Logs the recorded reset causes, oldest first.
+void esp32c3_report_reset_history(void);
+
+//! Logs any fault carried over from the previous boot, then clears it.
+void esp32c3_report_last_fault(void);
+
+//! Logs the RebootReason recorded before the last restart, then clears it so
+//! the next one can be recorded.
+void esp32c3_report_reboot_reason(void);
+
+//! How many of the last few recorded resets were brownouts. Must be read
+//! before this boot's cause is recorded.
+uint32_t esp32c3_recent_brownouts(void);
+
+//! Set when this boot follows repeated brownouts, so the rest of the system
+//! can keep the load down until the supply has recovered.
+
+//! Records the fault and dumps it straight to the USB-Serial-JTAG FIFO.
+//! Called from trigger_fault() before the system goes down.
+void riscv_soc_fault_record(RebootReasonCode reason_code, uint32_t lr);
+
+//! Stalls early boot when recent boots have browned out, so the supply can
+//! recover before the display draws. Sets g_esp32c3_brownout_backoff.
+void esp32c3_brownout_backoff_wait(void);
+
+//! Records this boot's reset cause and logs the carried-over fault, the reset
+//! history and the previous reboot reason.
+void esp32c3_report_boot_diagnostics(void);

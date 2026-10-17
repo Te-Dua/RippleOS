@@ -1,0 +1,110 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+if SOC_ESP32C6
+
+# The controller is esp-radio's, built from third_party/esp_radio_rs for this
+# chip, over the libble_app.a blob in third_party/esp_bt/lib/esp32c6.
+# Flash is memory-mapped for execute-in-place. The ROM checks for the
+# direct-boot magic at offset 0 and jumps to offset 8, so the header sits at
+# the base of the part rather than behind a bootloader -- same as the C3.
+config FLASH_BASE
+    default 0x42000000
+
+# 16M part on the Waveshare module, against 4M on the C3 board. The extra
+# space goes to the resource bank and PFS; see flash_region_esp32c6.h.
+config FLASH_SIZE
+    default 0x1000000
+
+config FLASH_OFFSET
+    default 0x10000
+
+# FIRMWARE_SLOT_0 in flash_region_esp32c6.h. Keep the two in step -- the
+# linker fills this region and the map decides where the next one starts.
+config FW_FLASH_SIZE
+    default 0x200000
+
+config OTP_SLOTS_STANDARD
+    default y
+
+# 512K of HP SRAM at 0x40800000, one window on both buses.
+#
+# TODO: settle the three numbers below on hardware. What has to be subtracted
+# from 512K, in the C3's order:
+#   - whatever the ROM/BLE controller reserves at the top (4K on the C3;
+#     the C3 found its ceiling empirically at 380K of 400K, because 382K
+#     crashed inside pebble_ble_rs_init)
+#   - CONFIG_ESP32C6_IRAM_SIZE off the bottom, for controller code that must
+#     not fault the flash cache
+# SRAM_BASE and SRAM_SIZE must move together with ESP32C6_IRAM_SIZE.
+config SRAM_BASE
+    default 0x40810000
+
+config SRAM_SIZE
+    default 0x6F000
+
+# Largest system resource pack the image may carry: SYSTEM_RESOURCES_BANK_0 in flash_region_esp32c6.h (2048K).
+config SYSTEM_RESOURCES_MAX_SIZE
+    int
+    default 2097152
+
+config ESP32C6_IRAM_SIZE
+    int "IRAM carved out of SRAM for code that must not be fetched over flash"
+    depends on SOC_ESP32C6
+    default 65536
+    help
+      Same role as ESP32C3_IRAM_SIZE, but defined here rather than in
+      third_party/esp_bt/Kconfig: that symbol sits inside `if
+      ESP_BT_CONTROLLER`, and this window is needed whether or not the radio
+      is linked, because the kernel's RISC-V trap entry lives in it too.
+      Without it the linker rejects the IRAM region outright ("invalid origin
+      for memory region IRAM").
+
+      Unlike the C3 this is not seen through a second bus window -- the C6's
+      HP SRAM has one address per byte -- but it is still taken out of the
+      kernel's share, so keep it tight. 64K holds ~25K of kernel and radio
+      code plus ~37K of Speex, which runs from here because dictation encodes
+      a frame every 20 ms and flash fetches made that 13 ms of CPU, against
+      8.4 ms from SRAM. Check .iram in pebbleos.map before shrinking. Must be
+      a multiple of eight.
+
+# App RAM; see soc/esp32c3/Kconfig.defconfig for how the C3's was sized.
+config APP_RAM_ESP32C6_SEGMENT_SIZE
+    int
+    default 161320
+    help
+      The C3 figure (95,784) plus 64 KiB taken from the kernel heap, which
+      peaks at about 42 KB of the ~131 KB left after the move. This SoC has
+      112 KiB more SRAM than the C3 and the framebuffer is smaller, so the
+      kernel side had ~150 KB idle while interpreted apps ran out of heap.
+      Re-measure the kernel heap peak before taking more.
+
+config APP_RAM_ESP32C6_RUNTIME_SIZE
+    int
+    default 67032
+    help
+      Has to cover sizeof(AppState). The C3's measurement is the starting
+      point; re-measure on hardware before trusting it, because emery's
+      62 KiB left the C3 184 bytes short and every app failed to start.
+
+config APP_RAM_2X_SEGMENT_SIZE
+    default APP_RAM_APLITE_SEGMENT_SIZE
+config APP_RAM_2X_RUNTIME_SIZE
+    default APP_RAM_APLITE_RUNTIME_SIZE
+config APP_RAM_3X_SEGMENT_SIZE
+    default APP_RAM_ESP32C6_SEGMENT_SIZE
+config APP_RAM_3X_RUNTIME_SIZE
+    default APP_RAM_ESP32C6_RUNTIME_SIZE
+config APP_RAM_4X_SEGMENT_SIZE
+    default APP_RAM_ESP32C6_SEGMENT_SIZE
+config APP_RAM_4X_RUNTIME_SIZE
+    default APP_RAM_ESP32C6_RUNTIME_SIZE
+
+# No worker can run here either; see soc/esp32c3/Kconfig.defconfig.
+config WORKER_RAM_SEGMENT_SIZE
+    default 0
+
+config WORKER_RAM_RUNTIME_SIZE
+    default 0
+
+endif # SOC_ESP32C6

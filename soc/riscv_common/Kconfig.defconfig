@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# Symbols every RISC-V SoC of the port shares. Kept here rather than in the
+# top-level Kconfig and soc/Kconfig, which the top-level Kconfig globs this
+# file into ahead of.
+
+config RISCV
+    bool
+    default y if RISCV32
+    help
+      Derived alias for the RISC-V architecture, for code that only cares
+      that this is not ARM.
+
+config SOC_ESP32
+    bool
+    default y if SOC_ESP32C3 || SOC_ESP32C6
+    help
+      Derived alias for the bare-metal Espressif RISC-V ports. Most of the
+      shared code that used to test SOC_ESP32C3 was not making a statement
+      about that chip at all -- it meant "this is an Espressif watch with no
+      vendor RTOS under it, running third-party ARM apps under the
+      interpreter". Those tests use this symbol, so a third Espressif part
+      needs no edits in src/.
+
+      Where a guard really is about the C3 -- its bit-banged display, its
+      brownout backoff -- it still names SOC_ESP32C3, and those two are
+      deliberately left behind: this board's panel is driven by SPI2 over
+      QSPI and has no backoff path.
+
+if SOC_ESP32
+
+config REPORT_RUNNING_FW_AS_RECOVERY
+    bool "Report the running firmware in the recovery slot"
+    default y
+    help
+      Boards that ship no PRF image answer the version request with an empty
+      recovery slot, and the companion app treats a watch that reports no
+      recovery firmware as broken: it puts the connection into recovery mode
+      and returns before it initialises the blob databases, the locker or app
+      fetch, so the watch shows as "Connected (Factory)" and nothing syncs.
+
+      Report the running firmware there instead so the rest of the connection
+      proceeds. This is a claim the board cannot back: no recovery image
+      exists to fall back on, and a firmware update that tries to reach one
+      will not find it. Turn it off once a real PRF image is flashed.
+
+endif # SOC_ESP32

@@ -9,6 +9,18 @@ choice
 
 rsource "*/Kconfig.soc"
 
+config SOC_ESP32C3
+    bool "Espressif ESP32-C3"
+    select RISCV32
+
+config SOC_ESP32C6
+    bool "Espressif ESP32-C6"
+    select RISCV32
+
+config SOC_RISCV
+    bool "Generic RISC-V (QEMU virt)"
+    select RISCV32
+
 endchoice
 
 config SOC_HAS_IDLE_STATES
