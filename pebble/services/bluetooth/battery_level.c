@@ -28,6 +28,19 @@ static void prv_battery_state_event_handler(PebbleEvent *e, void *context) {
 static void prv_start_kernel_main(void *unused) {
   BatteryChargeState battery_state;
 
+  // Note this is not the same figure as the updates below. This is the display
+  // percentage, which on a platform estimating from the voltage curve is binned
+  // to 10% with the low-power reserve taken off, whereas every later update
+  // sends the precise percentage from the battery event. So on those platforms
+  // the reported level changes once the first event arrives, for no reason the
+  // phone can see.
+  //
+  // It stays as it is because the precise value is not reachable here: it is
+  // carried by PEBBLE_BATTERY_STATE_CHANGE_EVENT and nothing exports it for a
+  // one-off read. Fixing it properly means adding that accessor, which is a lot
+  // of surface for a level that self-corrects on the next event. Platforms with
+  // a fuel gauge do not have the discrepancy at all, since the display figure
+  // is the precise one there.
   battery_state = sys_battery_get_charge_state();
   pbl_bt_bas_handle_update(battery_state.charge_percent);
 

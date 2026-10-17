@@ -180,18 +180,32 @@ void battery_monitor_handle_state_change_event(PreciseBatteryChargeState state) 
   bool low_power = false;
   s_low_on_first_run = false;
 #else
+#ifdef CONFIG_BATTERY_UNMEASURED
+  // Without a voltage sense path the level is modelled from time on battery,
+  // so 0% means "the estimate ran out", not "the cell is empty". Standby here
+  // is a hard reset, and the estimate survives it, so acting on this would
+  // shut the watch down mid-charge and again on every boot after.
+  bool critical = false;
+#else
   bool critical = (state.charge_percent == 0) && !state.is_charging;
+#endif
 
 #ifndef CONFIG_RECOVERY_FW
   const uint32_t LOW_POWER_PERCENT =
       pbl_ratio32_from_percent(CONFIG_SERVICE_BATTERY_LOW_POWER_PERCENT);
 
   bool low_power = !state.is_charging && (state.charge_percent <= LOW_POWER_PERCENT);
+#ifdef CONFIG_BATTERY_UNMEASURED
+  // Escalating a low first reading straight to standby is a safety net for a
+  // measured cell. On an estimate it just resets the watch at every boot.
+  s_low_on_first_run = false;
+#else
   if (low_power && s_first_run && !state.is_plugged) {
     s_low_on_first_run = true;
   } else if (!low_power) {
     s_low_on_first_run = false;
   }
+#endif
 #else
   const uint32_t PRF_LOW_POWER_THRESHOLD_PERCENT = pbl_ratio32_from_percent(5);
 
