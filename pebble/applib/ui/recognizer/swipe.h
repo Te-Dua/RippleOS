@@ -20,12 +20,22 @@ typedef struct SwipeRecognizerData SwipeRecognizerData;
 //! as a swipe. A shorter flick is treated as a tap or noise. Value from the reference PT2 touch-nav
 //! gesture spec. Exposed so synthetic gesture generators size their paths from the same number the
 //! recognizer enforces.
+#ifdef CONFIG_TOUCH_SWIPE_MIN_LENGTH_PX
+#define SWIPE_MIN_LENGTH_PX (CONFIG_TOUCH_SWIPE_MIN_LENGTH_PX)
+#else
 #define SWIPE_MIN_LENGTH_PX (30)
+#endif
 
-//! Maximum touchdown-to-liftoff duration for a swipe; a slower drag is a pan, not a flick. Value
-//! from the reference PT2 touch-nav gesture spec. Exposed alongside the minimum length so a
-//! synthetic generator cannot produce a path this recognizer is bound to reject.
+//! Maximum touchdown-to-liftoff duration for a swipe; a slower drag is a pan, not a flick. Default
+//! from the reference PT2 touch-nav gesture spec; a board whose sensor reports slowly overrides it
+//! (CONFIG_TOUCH_SWIPE_MAX_DURATION_MS), since the window is spent partly on pipeline latency.
+//! Exposed alongside the minimum length so a synthetic generator cannot produce a path this
+//! recognizer is bound to reject.
+#ifdef CONFIG_TOUCH_SWIPE_MAX_DURATION_MS
+#define SWIPE_MAX_DURATION_MS (CONFIG_TOUCH_SWIPE_MAX_DURATION_MS)
+#else
 #define SWIPE_MAX_DURATION_MS (300)
+#endif
 
 //! Swipe direction, also used as a bitmask when configuring which directions a swipe recognizer
 //! accepts. Screen coordinates grow downward, so a positive y delta is a downward swipe.

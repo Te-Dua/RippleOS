@@ -81,6 +81,43 @@ bool touch_nav_enabled(void);
  */
 void touch_set_nav_enabled(bool enabled);
 
+//! How far gestures are allowed to drive the content directly.
+typedef enum TouchScrollMode {
+  //! No dragging at all: every gesture resolves to the button it stands for, so the content steps
+  //! once per swipe. One redraw per gesture instead of one per sample.
+  TouchScrollMode_Buttons = 0,
+  //! The content follows the finger, but stops dead at liftoff. No momentum to animate out.
+  TouchScrollMode_Drag = 1,
+  //! Drag plus momentum: a flick coasts and settles.
+  TouchScrollMode_Fling = 2,
+  TouchScrollModeCount,
+} TouchScrollMode;
+
+//! How a tap has to be moved to land where the app drew the control the user aimed at. An app
+//! whose framebuffer is larger than the panel is not shown at native size, and whichever way the
+//! compositor fits it, the tap has to travel the same path in reverse.
+typedef enum TouchAppCoordMap {
+  //! Framebuffer matches the panel, or nothing is being mapped: deliver the tap as it arrived.
+  TouchAppCoordMap_None = 0,
+  //! Compositor scales the whole framebuffer onto the panel, so the tap scales with it.
+  TouchAppCoordMap_Scale,
+  //! Compositor shows the framebuffer at native size, centred, so the tap shifts by the margin.
+  TouchAppCoordMap_Center,
+} TouchAppCoordMap;
+
+//! What to do to a tap before an app's own handler sees it. Follows the legacy-app render mode:
+//! the mapping and the rendering have to agree, or every control is hit-tested against a position
+//! it is no longer drawn at.
+TouchAppCoordMap touch_app_coord_map(void);
+
+//! Whether touch coordinates are mapped into the geometry store apps were built for before being
+//! delivered to an app's own touch handler. Master switch for touch_app_coord_map().
+bool touch_app_coord_scale_enabled(void);
+void touch_set_app_coord_scale_enabled(bool enabled);
+
+TouchScrollMode touch_nav_scroll_mode(void);
+void touch_set_nav_scroll_mode(TouchScrollMode mode);
+
 /**
  * @brief Check whether the app navigation dispatcher is installed for the running app.
  *

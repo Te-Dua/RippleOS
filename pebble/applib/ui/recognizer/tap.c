@@ -17,12 +17,20 @@
 // Maximum touchdown-to-liftoff duration for a press to count as a tap; a longer
 // contact is treated as a hold, not a tap. Value from the reference PT2 touch-nav
 // gesture spec.
+#ifdef CONFIG_TOUCH_TAP_MAX_DURATION_MS
+#define TAP_MAX_DURATION_MS (CONFIG_TOUCH_TAP_MAX_DURATION_MS)
+#else
 #define TAP_MAX_DURATION_MS (300)
+#endif
 
 // Component-wise movement budget from the touchdown point. A finger that drifts
 // further in either axis is a drag, not a tap. Value from the reference PT2
 // touch-nav gesture spec; revisit once measured on production hardware.
+#ifdef CONFIG_TOUCH_TAP_MOVEMENT_PX
+#define TAP_MOVEMENT_THRESHOLD_PX (CONFIG_TOUCH_TAP_MOVEMENT_PX)
+#else
 #define TAP_MOVEMENT_THRESHOLD_PX (10)
+#endif
 
 struct TapRecognizerData {
   // Recognizer config

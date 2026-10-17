@@ -10,6 +10,7 @@
 #include "swipe.h"
 #include "tap.h"
 
+#include <pbl/services/touch/touch.h>
 #include <stddef.h>
 
 #include <pbl/kernel/assert.h>
@@ -32,8 +33,28 @@
 #define TOUCH_NAV_WIDGET_SWIPE_MASK (SwipeDirection_Left | SwipeDirection_Right)
 
 // Minimum wall-clock spacing between live-scroll updates applied from pan Updated events, matching
-// the per-widget sets this unifies.
+// the per-widget sets this unifies. A board whose display flushes slower than this overrides it:
+// applying offsets faster than frames retire only puts the content further behind the finger.
+#ifdef CONFIG_TOUCH_NAV_PAN_UPDATE_MS
+#define TOUCH_NAV_WIDGET_PAN_UPDATE_MIN_INTERVAL_MS CONFIG_TOUCH_NAV_PAN_UPDATE_MS
+#else
 #define TOUCH_NAV_WIDGET_PAN_UPDATE_MIN_INTERVAL_MS 16
+#endif
+
+// Vertical gesture convention. Upstream drags the content with the finger; a board may invert both
+// halves of that -- the pan and the swipe it degrades into -- so the finger drives the viewport
+// instead. Inverting only one of the two would make a flick and a drag disagree.
+#ifdef CONFIG_TOUCH_NAV_INVERT_SCROLL
+#define TOUCH_NAV_SCROLL_SIGN (-1)
+#else
+#define TOUCH_NAV_SCROLL_SIGN (1)
+#endif
+
+//! Apply the board's vertical convention to a pan delta or velocity. x is untouched: the horizontal
+//! axis is navigation (BACK / SELECT), not scrolling.
+static GPointReturn prv_scroll_vector(GPoint v) {
+  return GPoint(v.x, (int16_t)(TOUCH_NAV_SCROLL_SIGN * v.y));
+}
 
 // ---------------------------------------------------------------------------------------------
 // Observability
@@ -216,7 +237,7 @@ ButtonId touch_nav_action_bar_zone_button(const TouchNavActionBar *bar, GPoint p
 // belongs to the widget's own recognizer set, so return NULL and let that set drive it -- the
 // unified set only ever drives ops-bearing (migrated) widgets.
 static TouchNavWidgetNode *prv_resolve_widget_target(TouchNavState *state) {
-  if (!state || !state->manager) {
+  if (!state || !state->manager || state->scroll_off) {
     return nullptr;
   }
   TouchNavWidgetNode *const heads[] = {state->menu_head, state->scroll_head, state->swap_head};
@@ -282,16 +303,24 @@ static void prv_widget_recognizer_event(const Recognizer *recognizer, Recognizer
         if (now - state->last_update_ticks >= min_ticks) {
           state->last_update_ticks = now;
           ops->pan_update(w, state->gesture_base,
-                          pan_recognizer_get_delta_since_start((Recognizer *)recognizer));
+                          prv_scroll_vector(
+                              pan_recognizer_get_delta_since_start((Recognizer *)recognizer)));
         }
       }
       break;
     case RecognizerEvent_Completed:
       if (!state->declined) {
         if (recognizer == state->widget_pan) {
+          // Momentum off: hand the widget a zero velocity so it settles exactly where the finger
+          // left it. The widget needs no special case -- a coast it cannot schedule is a snap.
+          const GPoint fling_velocity =
+              state->fling_off ? GPointZero
+                               : prv_scroll_vector(
+                                     pan_recognizer_get_velocity((Recognizer *)recognizer));
           ops->pan_snap(w, state->gesture_base,
-                        pan_recognizer_get_delta_since_start((Recognizer *)recognizer),
-                        pan_recognizer_get_velocity((Recognizer *)recognizer));
+                        prv_scroll_vector(
+                            pan_recognizer_get_delta_since_start((Recognizer *)recognizer)),
+                        fling_velocity);
         } else if (recognizer == state->widget_tap) {
           if (ops->tap) {
             ops->tap(w, tap_recognizer_get_tap_point((Recognizer *)recognizer));
@@ -320,10 +349,14 @@ static void prv_widget_recognizer_event(const Recognizer *recognizer, Recognizer
 // Routing
 
 static TouchNavRoute prv_resolve_route(TouchNavState *state, const TouchEvent *touchdown) {
-  // Walk parents from the active layer; the first Tier-1 widget in the registry wins.
-  for (struct Layer *layer = state->manager->active_layer; layer; layer = layer->parent) {
-    if (prv_registry_contains_layer(state, layer)) {
-      return TouchNavRoute_Tier1;
+  // Walk parents from the active layer; the first Tier-1 widget in the registry wins. Skipped
+  // with gesture scrolling off: the widget owns the gesture only to drag its content, and the
+  // bridge below is what turns the same gesture into a button.
+  if (!state->scroll_off) {
+    for (struct Layer *layer = state->manager->active_layer; layer; layer = layer->parent) {
+      if (prv_registry_contains_layer(state, layer)) {
+        return TouchNavRoute_Tier1;
+      }
     }
   }
 
@@ -371,13 +404,14 @@ static void prv_apply_tier_exclusion(TouchNavState *state, TouchNavRoute route) 
 static ButtonId prv_swipe_button(SwipeDirection direction) {
   // Content-scroll convention: the emulated button opposes finger travel, matching native
   // MenuLayer/ScrollLayer touch. Finger up scrolls content up (= DOWN button); finger down = UP.
+  // TOUCH_NAV_SCROLL_SIGN flips both, for a board that drives the viewport instead of the content.
   // The horizontal axis is not a scroll: swiping left-to-right (right) = BACK, right-to-left
   // (left) = SELECT.
   switch (direction) {
     case SwipeDirection_Up:
-      return BUTTON_ID_DOWN;
+      return (TOUCH_NAV_SCROLL_SIGN > 0) ? BUTTON_ID_DOWN : BUTTON_ID_UP;
     case SwipeDirection_Down:
-      return BUTTON_ID_UP;
+      return (TOUCH_NAV_SCROLL_SIGN > 0) ? BUTTON_ID_UP : BUTTON_ID_DOWN;
     case SwipeDirection_Left:
       return BUTTON_ID_SELECT;
     case SwipeDirection_Right:
@@ -507,6 +541,12 @@ void touch_nav_dispatch(const TouchEvent *touch_event, void *context) {
       state->ops->idle_refresh(state->ops->ctx);
     }
 
+    // Latch the gesture-scrolling pref for the whole gesture: flipping it mid-swipe would leave
+    // the widget set and the bridge disagreeing about who owns the finger.
+    const TouchScrollMode scroll_mode = (TouchScrollMode)sys_touch_nav_scroll_mode();
+    state->scroll_off = (scroll_mode == TouchScrollMode_Buttons);
+    state->fling_off = (scroll_mode != TouchScrollMode_Fling);
+
     // Hand the Touchdown to the manager first so it activates and the set is reset to Possible,
     // then resolve the route once and latch it.
     recognizer_manager_handle_touch_event(touch_event, manager);
@@ -518,6 +558,7 @@ void touch_nav_dispatch(const TouchEvent *touch_event, void *context) {
       return;
     }
     state->route = prv_resolve_route(state, touch_event);
+    PBL_LOG_INFO("NAVDBG route=%d scroll_off=%d", (int)state->route, (int)state->scroll_off);
     prv_log_push(state, TouchNavLog_Route, (uint8_t)state->route);
     // tier-exclusion stays BRIDGE-ONLY: it governs the bridge (tap, pan, swipe) set by route. The
     // unified widget set is governed solely by its filter plus the fail-at-latch below.

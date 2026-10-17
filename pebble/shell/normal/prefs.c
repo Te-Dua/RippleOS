@@ -117,6 +117,20 @@ static bool s_touch_enabled = true;
 #define PREF_KEY_TOUCH_NAVIGATION_MENU "touchNavMenuEnabled"
 static bool s_touch_navigation_menu_enabled = true;
 
+// How far a gesture drives the content: buttons only, drag, or drag with momentum. Each step down
+// costs fewer redraws -- buttons redraw once per gesture, where a drag redraws per sample and a
+// fling keeps redrawing after the finger is gone.
+// Map taps into the geometry store apps were built for. Off by default: it is right for apps that
+// hardcode screen coordinates and wrong for apps that lay out from their layer bounds, and there
+// is no way to tell the two apart from here.
+#define PREF_KEY_TOUCH_APP_SCALE "touchAppScale"
+// On by default: the compositor scales a larger-than-panel app unless told otherwise, and a tap
+// that is not mapped to match lands on whatever control used to be drawn at that spot.
+static bool s_touch_app_scale_enabled = true;
+
+#define PREF_KEY_TOUCH_SCROLL_MODE "touchScrollMode"
+static uint8_t s_touch_scroll_mode = TouchScrollMode_Fling;
+
 #define PREF_KEY_MOTION_SENSITIVITY "motionSensitivity"
 static uint8_t s_motion_sensitivity = CONFIG_SERVICE_ACCEL_MANAGER_DEFAULT_SENSITIVITY;
 
@@ -561,6 +575,25 @@ static bool prv_set_s_touch_enabled(bool *enabled) {
     // master "Touch" pref alone: re-evaluate its twin.
     touch_nav_master_changed();
   }
+#endif
+  return true;
+}
+
+static bool prv_set_s_touch_app_scale_enabled(bool *enabled) {
+  s_touch_app_scale_enabled = *enabled;
+#ifdef CONFIG_TOUCH
+  touch_set_app_coord_scale_enabled(*enabled);
+#endif
+  return true;
+}
+
+static bool prv_set_s_touch_scroll_mode(uint8_t *mode) {
+  if (*mode >= TouchScrollModeCount) {
+    return false;
+  }
+  s_touch_scroll_mode = *mode;
+#ifdef CONFIG_TOUCH
+  touch_set_nav_scroll_mode((TouchScrollMode)*mode);
 #endif
   return true;
 }
@@ -1188,13 +1221,26 @@ static void prv_pref_set(const char *key, const void *value, size_t val_len);
 void shell_prefs_init(void) {
 #ifdef CONFIG_QEMU
   s_backlight_intensity = BACKLIGHT_INTENSITY_MAX; // Blinding
+#elif defined(CONFIG_BOARD_ESP32C3)
+  // Partial duty is not partial light on this panel: GPIO3 drives the enable
+  // pin of a constant-current LED driver, so the Standard preset's 50% is
+  // barely visible in a lit room rather than half as bright. See the note in
+  // board_esp32c3.c. There is no ambient sensor to compensate with either, so
+  // the screen timeout is what saves battery here, not dimming.
+  s_backlight_intensity = BACKLIGHT_INTENSITY_MAX;
 #else
   // Match the Standard preset so fresh devices report Mode: Standard.
   s_backlight_intensity = s_backlight_preset_settings[BacklightPreset_Standard].intensity;
 #endif
 
   struct pbl_settings_file file = {};
+  // Hold the prefs lock across the load. The BlobDB settings writer takes this same lock before
+  // it opens the file, and the phone starts pushing settings while the launcher is still coming
+  // up. PFS refuses a second open of an open file and opening it then fails as corruption, so
+  // losing this race is a boot loop rather than an error return.
+  prefs_private_lock();
   if (pbl_settings_open(&file, SHELL_PREFS_FILE_NAME, SHELL_PREFS_FILE_LEN) != 0) {
+    prefs_private_unlock();
     return;
   }
 
@@ -1232,6 +1278,7 @@ void shell_prefs_init(void) {
   }
 
   pbl_settings_close(&file);
+  prefs_private_unlock();
 
   // Loading preferences bypasses their setters.
   prv_set_s_vibe_log_info_enabled(&s_vibe_log_info_enabled);
@@ -1282,23 +1329,31 @@ void shell_prefs_init(void) {
   }
 #endif
 
+#if !defined(CONFIG_RISCV)
+  // RISC-V: ambient light, accelerometer, and touch drivers are not
+  // initialized — skip all hardware preference application.
   light_set_dark_threshold(s_backlight_ambient_threshold);
+#endif
 
   // Initialize prefs sync (must be after prefs are loaded)
   prefs_sync_init();
 
-  // Update accelerometer sensitivity with the loaded value
+#if !defined(CONFIG_RISCV)
 #ifdef CONFIG_ACCEL_SENSITIVITY
   accel_manager_update_sensitivity(s_motion_sensitivity);
 #endif
 
   // Subscribe to shake events for motion backlight only if the setting is enabled
   accel_manager_set_motion_backlight_enabled(s_backlight_motion_enabled);
+#endif // !CONFIG_RISCV
 
-  // Enable touch sensor for touch backlight only if the setting is not Off
 #ifdef CONFIG_TOUCH
+  // Outside the RISC-V guard: the touch driver is initialized there, and this
+  // is what arms the nav gate. Without it the recognizers never subscribe.
   touch_set_backlight_enabled(s_backlight_touch_wake != BacklightTouchWake_Off);
   touch_service_set_globally_enabled(s_touch_enabled);
+  touch_set_nav_scroll_mode((TouchScrollMode)s_touch_scroll_mode);
+  touch_set_app_coord_scale_enabled(s_touch_app_scale_enabled);
   touch_nav_set_enabled(prv_touch_navigation_effective());
 #endif
 
@@ -1678,6 +1733,23 @@ bool touch_is_globally_enabled(void) {
 
 void touch_set_globally_enabled(bool enable) {
   prv_pref_set(PREF_KEY_TOUCH_ENABLED, &enable, sizeof(enable));
+}
+
+bool touch_app_scale_is_enabled(void) {
+  return s_touch_app_scale_enabled;
+}
+
+void touch_set_app_scale_enabled(bool enable) {
+  prv_pref_set(PREF_KEY_TOUCH_APP_SCALE, &enable, sizeof(enable));
+}
+
+TouchScrollMode touch_scroll_mode_get(void) {
+  return (TouchScrollMode)s_touch_scroll_mode;
+}
+
+void touch_scroll_mode_set(TouchScrollMode mode) {
+  const uint8_t value = (uint8_t)mode;
+  prv_pref_set(PREF_KEY_TOUCH_SCROLL_MODE, &value, sizeof(value));
 }
 
 bool touch_navigation_menu_is_enabled(void) {

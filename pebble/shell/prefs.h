@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "pbl/services/touch/touch.h"
+
 // Shell Preferences
 //
 // These are preferences which must be available for querying across all shells
@@ -26,6 +28,7 @@
 
 // The clock 12h/24h setting is required by services/clock.c.
 bool shell_prefs_get_clock_24h_style(void);
+
 void shell_prefs_set_clock_24h_style(bool is24h);
 
 // The timezone source setting is required by services/clock.c.
@@ -98,7 +101,14 @@ void backlight_set_enabled(bool enabled);
 bool backlight_is_ambient_sensor_enabled(void);
 void backlight_set_ambient_sensor_enabled(bool enabled);
 
+#if defined(CONFIG_BOARD_ESP32C3)
+// Longer than the usual three seconds: this watch has no wrist-raise sensor
+// and no side button, so the only way to get the screen back is a deliberate
+// touch, and three seconds is not enough to read anything.
+#define DEFAULT_BACKLIGHT_TIMEOUT_MS 10000
+#else
 #define DEFAULT_BACKLIGHT_TIMEOUT_MS 3000
+#endif
 uint32_t backlight_get_timeout_ms(void);
 void backlight_set_timeout_ms(uint32_t timeout_ms);
 
@@ -158,6 +168,14 @@ void touch_set_globally_enabled(bool enable);
 // running app's twin otherwise.
 bool touch_navigation_menu_is_enabled(void);
 void touch_set_navigation_menu_enabled(bool enable);
+
+//! How far gestures drive the content: buttons only, drag, or drag with momentum.
+//! Map taps into the geometry store apps were built for (see CONFIG_TOUCH_APP_COORD_WIDTH).
+bool touch_app_scale_is_enabled(void);
+void touch_set_app_scale_enabled(bool enable);
+
+TouchScrollMode touch_scroll_mode_get(void);
+void touch_scroll_mode_set(TouchScrollMode mode);
 
 #ifdef CONFIG_DYNAMIC_BACKLIGHT
 // Dynamic backlight: how aggressively brightness ramps with ambient light.

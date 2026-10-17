@@ -7,6 +7,7 @@
 #include <pbl/kernel/assert.h>
 #include <pbl/kernel/mutex.h>
 #include <pbl/kernel/syscall.h>
+#include <shell/prefs.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/event_service.h>
 #include <pbl/services/touch/touch.h>
@@ -36,6 +37,10 @@ static uint8_t s_raw_subscriber_tasks = 0;
 static bool s_backlight_subscribed = false;
 static bool s_system_hold_subscribed = false;
 static bool s_nav_enabled = false;
+//! How far gestures drive the content: buttons only, drag, or drag with momentum.
+static uint8_t s_nav_scroll_mode = TouchScrollMode_Fling;
+//! Map touch coordinates into the geometry store apps were built for before handing them over.
+static bool s_app_coord_scale = false;
 static bool s_app_nav_active = false;
 static bool s_globally_enabled = true;
 static bool s_sensor_enabled = false;
@@ -120,6 +125,49 @@ bool touch_nav_enabled(void) {
   return enabled;
 }
 
+TouchScrollMode touch_nav_scroll_mode(void) {
+  pbl_mutex_lock(&s_touch_mutex, PBL_FOREVER);
+  const TouchScrollMode mode = (TouchScrollMode)s_nav_scroll_mode;
+  pbl_mutex_unlock(&s_touch_mutex);
+  return mode;
+}
+
+TouchAppCoordMap touch_app_coord_map(void) {
+  if (!touch_app_coord_scale_enabled()) {
+    return TouchAppCoordMap_None;
+  }
+#if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
+  // Mirror the compositor's own choice -- see compositor_scaled_app_fb_copy_offset().
+  return (shell_prefs_get_legacy_app_render_mode() >= LegacyAppRenderMode_ScalingNearest)
+             ? TouchAppCoordMap_Scale
+             : TouchAppCoordMap_Center;
+#else
+  return TouchAppCoordMap_Center;
+#endif
+}
+
+bool touch_app_coord_scale_enabled(void) {
+  pbl_mutex_lock(&s_touch_mutex, PBL_FOREVER);
+  const bool enabled = s_app_coord_scale;
+  pbl_mutex_unlock(&s_touch_mutex);
+  return enabled;
+}
+
+void touch_set_app_coord_scale_enabled(bool enabled) {
+  pbl_mutex_lock(&s_touch_mutex, PBL_FOREVER);
+  s_app_coord_scale = enabled;
+  pbl_mutex_unlock(&s_touch_mutex);
+}
+
+void touch_set_nav_scroll_mode(TouchScrollMode mode) {
+  if (mode >= TouchScrollModeCount) {
+    mode = TouchScrollMode_Fling;
+  }
+  pbl_mutex_lock(&s_touch_mutex, PBL_FOREVER);
+  s_nav_scroll_mode = (uint8_t)mode;
+  pbl_mutex_unlock(&s_touch_mutex);
+}
+
 void touch_set_nav_enabled(bool enabled) {
   pbl_mutex_lock(&s_touch_mutex, PBL_FOREVER);
   s_nav_enabled = enabled;
@@ -183,6 +231,18 @@ PBL_SYSCALL(bool, sys_touch_service_is_enabled) {
 
 PBL_SYSCALL(bool, sys_touch_nav_enabled) {
   return touch_nav_enabled();
+}
+
+PBL_SYSCALL(uint8_t, sys_touch_nav_scroll_mode) {
+  return (uint8_t)touch_nav_scroll_mode();
+}
+
+PBL_SYSCALL(bool, sys_touch_app_coord_scale_enabled) {
+  return touch_app_coord_scale_enabled();
+}
+
+PBL_SYSCALL(uint8_t, sys_touch_app_coord_map) {
+  return (uint8_t)touch_app_coord_map();
 }
 
 PBL_SYSCALL(bool, sys_touch_app_nav_active) {

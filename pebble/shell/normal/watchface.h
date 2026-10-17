@@ -12,6 +12,10 @@ void watchface_init(void);
 
 void watchface_handle_button_event(PebbleEvent *e);
 
+//! Emit the click a touch gesture on the watchface stands for (touch-only navigation): the kernel
+//! touch-nav twin resolves the gesture to a ButtonId and hands it here.
+void watchface_handle_touch_button(ButtonId button);
+
 void watchface_set_default_install_id(AppInstallId id);
 
 AppInstallId watchface_get_default_install_id(void);

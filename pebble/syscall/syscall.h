@@ -181,6 +181,9 @@ void sys_touch_reset(void);
 //! which is unprivileged for third-party apps, so these reads cannot touch the service's mutex
 //! and statics directly. Not exported to the SDK.
 bool sys_touch_nav_enabled(void);
+uint8_t sys_touch_nav_scroll_mode(void);
+bool sys_touch_app_coord_scale_enabled(void);
+uint8_t sys_touch_app_coord_map(void);
 bool sys_touch_app_nav_active(void);
 
 //! Mark whether the calling task has a live raw-slot touch subscription

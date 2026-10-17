@@ -13,6 +13,10 @@
 #include <kernel/pebble_tasks.h>
 #include <process_state/app_state/app_state.h>
 #include <syscall/syscall.h>
+#include <applib/graphics/framebuffer.h>
+#include <pbl/services/touch/touch.h>
+#include <board/display.h>
+#include <pbl/logging/logging.h>
 
 //! @return the per-task touch service state, or NULL if the current task is
 //! not permitted to use the touch service (e.g. background workers, or
@@ -47,7 +51,30 @@ static void prv_handle_touch_event(PebbleEvent *e, void *context) {
     state->system_handler(&touch, state->system_context);
   }
   if (state->raw_handler) {
-    state->raw_handler(&touch, state->raw_context);
+    TouchEvent event = touch;
+    /* Put the tap where the app drew the control the user aimed at. An app built for a larger
+     * screen than this panel is not shown at native size, and the tap has to make the same trip
+     * the framebuffer made -- scaled if the compositor scaled it, shifted by the margin if it
+     * centred it. Reading the geometry from the app's own framebuffer rather than a fixed width
+     * keeps this right for every platform an app may have been built for.
+     *
+     * Navigation gestures and apps that never subscribe to touch do not come through here. */
+    const GSize app_size = framebuffer_get_size(app_state_get_framebuffer());
+    if ((app_size.w != DISP_COLS) || (app_size.h != DISP_ROWS)) {
+      switch ((TouchAppCoordMap)sys_touch_app_coord_map()) {
+        case TouchAppCoordMap_Scale:
+          event.x = (int16_t)(((int32_t)event.x * app_size.w) / DISP_COLS);
+          event.y = (int16_t)(((int32_t)event.y * app_size.h) / DISP_ROWS);
+          break;
+        case TouchAppCoordMap_Center:
+          event.x = (int16_t)(event.x + (app_size.w - DISP_COLS) / 2);
+          event.y = (int16_t)(event.y + (app_size.h - DISP_ROWS) / 2);
+          break;
+        case TouchAppCoordMap_None:
+          break;
+      }
+    }
+    state->raw_handler(&event, state->raw_context);
   }
 }
 

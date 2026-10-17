@@ -267,6 +267,19 @@ void watchface_init(void) {
   prv_watchface_configure_click_handlers();
 }
 
+// Touch-only navigation: the touch service declines watchfaces, so no app nav twin is installed
+// while one runs. The kernel twin drives the watchface instead and lands here, feeding the same
+// click manager the physical buttons feed -- a tap becomes SELECT (launcher), a swipe becomes the
+// button it stands for.
+void watchface_handle_touch_button(ButtonId button) {
+  if (button >= NUM_BUTTONS || prv_should_ignore_button_click()) {
+    return;
+  }
+  ClickRecognizer *recognizer = &s_click_manager.recognizers[button];
+  click_recognizer_handle_button_down(recognizer);
+  click_recognizer_handle_button_up(recognizer);
+}
+
 void watchface_handle_button_event(PebbleEvent *e) {
   if (prv_should_ignore_button_click()) {
     return;

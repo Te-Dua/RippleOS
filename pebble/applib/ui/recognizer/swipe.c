@@ -20,7 +20,11 @@
 // Once the major-axis travel exceeds this, the path is committed enough that we start enforcing
 // straightness: any further wandering on the minor axis fails the swipe early. The drag threshold
 // value comes from the reference PT2 touch-nav gesture spec.
+#ifdef CONFIG_TOUCH_SWIPE_STRAIGHTNESS_MIN_PX
+#define SWIPE_STRAIGHTNESS_MIN_PX (CONFIG_TOUCH_SWIPE_STRAIGHTNESS_MIN_PX)
+#else
 #define SWIPE_STRAIGHTNESS_MIN_PX (10)
+#endif
 
 // Number of most-recent position samples retained for the velocity estimate.
 #define SWIPE_VELOCITY_SAMPLE_COUNT (3)

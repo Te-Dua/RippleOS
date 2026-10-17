@@ -587,6 +587,8 @@ enum SettingsDisplayItem {
 #ifdef CONFIG_TOUCH
   SettingsDisplayTouchNav,
   SettingsDisplayTouchNavMenus,
+  SettingsDisplayTouchScroll,
+  SettingsDisplayTouchAppScale,
 #endif
 #ifdef CONFIG_ORIENTATION_MANAGER
   SettingsDisplayOrientation,
@@ -599,6 +601,14 @@ enum SettingsDisplayItem {
   NumSettingsDisplayItems
 };
 
+#ifdef CONFIG_TOUCH
+static const char *s_touch_scroll_mode_labels[TouchScrollModeCount] = {
+  [TouchScrollMode_Buttons] = i18n_noop("Steps"),
+  [TouchScrollMode_Drag] = i18n_noop("Drag"),
+  [TouchScrollMode_Fling] = i18n_noop("Drag + Fling"),
+};
+#endif
+
 static bool prv_display_item_is_visible(uint16_t item) {
   // The full backlight submenu only shows for the Advanced backlight mode;
   // the presets cover everything it contains.
@@ -609,6 +619,14 @@ static bool prv_display_item_is_visible(uint16_t item) {
   // The Touch Navigation row (native menu gestures) only has an effect while the master Touch
   // switch is on.
   if (item == SettingsDisplayTouchNavMenus) {
+    return touch_is_globally_enabled();
+  }
+  // Shown next to Touch Navigation rather than hidden behind it: the mode is worth finding (and
+  // changing) even while navigation is off, and it is what navigation falls back to when on.
+  if (item == SettingsDisplayTouchScroll) {
+    return touch_is_globally_enabled();
+  }
+  if (item == SettingsDisplayTouchAppScale) {
     return touch_is_globally_enabled();
   }
 #endif
@@ -645,6 +663,12 @@ static void prv_display_select_click_cb(SettingsCallbacks *context, uint16_t row
       break;
     case SettingsDisplayTouchNavMenus:
       touch_set_navigation_menu_enabled(!touch_navigation_menu_is_enabled());
+      break;
+    case SettingsDisplayTouchScroll:
+      touch_scroll_mode_set((touch_scroll_mode_get() + 1) % TouchScrollModeCount);
+      break;
+    case SettingsDisplayTouchAppScale:
+      touch_set_app_scale_enabled(!touch_app_scale_is_enabled());
       break;
 #endif
 #ifdef CONFIG_ORIENTATION_MANAGER
@@ -692,6 +716,16 @@ static void prv_display_draw_row_cb(SettingsCallbacks *context, GContext *ctx,
     case SettingsDisplayTouchNavMenus:
       title = pbl_i18n_noop("Touch Navigation");
       subtitle = touch_navigation_menu_is_enabled() ? pbl_i18n_noop("On") : pbl_i18n_noop("Off");
+      break;
+    case SettingsDisplayTouchScroll:
+      /// How far a swipe drives the list: a button step, a drag, or a drag that keeps coasting
+      title = i18n_noop("Scrolling");
+      subtitle = s_touch_scroll_mode_labels[touch_scroll_mode_get()];
+      break;
+    case SettingsDisplayTouchAppScale:
+      /// Whether taps are mapped into the screen size store apps were built for
+      title = i18n_noop("App Touch Fit");
+      subtitle = touch_app_scale_is_enabled() ? i18n_noop("On") : i18n_noop("Off");
       break;
 #endif
 #ifdef CONFIG_ORIENTATION_MANAGER

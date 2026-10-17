@@ -32,6 +32,7 @@
 #if defined(CONFIG_MALLOC_INSTRUMENTATION) && defined(CONFIG_SHELL)
 #include <pbl/shell/shell.h>
 #endif
+#include <pbl/logging/logging.h>
 
 typedef struct {
   struct pbl_heap heap;
@@ -204,6 +205,17 @@ static bool prv_app_touch_nav_top_tap_requires_action_bar(void *ctx) {
 }
 
 static bool prv_app_touch_nav_top_bridge_disabled(void *ctx) {
+  {
+    static bool s_logged;
+    if (!s_logged) {
+      s_logged = true;
+      Window *t = app_window_stack_get_top_window();
+      const TouchServiceState *ts = app_state_get_touch_service_state();
+      PBL_LOG_INFO("NAVDBG bridge check: win=%d opt_out=%d raw=%d participating=%d", (int)(t != NULL),
+                   (int)(t && t->touch_bridge_disabled), (int)(ts && ts->raw_handler != NULL),
+                   (int)s_app_state_ptr->touch_nav_participating);
+    }
+  }
   Window *top = app_window_stack_get_top_window();
   const bool window_opt_out = top && top->touch_bridge_disabled;
   // The raw slot reflects only a genuine app raw subscription (touch_service_subscribe): the app
@@ -221,6 +233,7 @@ static void prv_app_touch_nav_pop_top(void *ctx) {
 }
 
 static void prv_app_touch_nav_emit_button(void *ctx, ButtonId button) {
+  PBL_LOG_INFO("NAVDBG app emit btn=%d", (int)button);
   ClickManager *cm = app_state_get_click_manager();
   click_recognizer_handle_button_down(&cm->recognizers[button]);
   click_recognizer_handle_button_up(&cm->recognizers[button]);
@@ -285,6 +298,13 @@ PBL_NOINLINE void app_state_init(void) {
   // on) cannot happen.
   s_app_state_ptr->touch_nav_participating =
       app_install_id_from_system(app_manager_get_current_app_id());
+#ifdef CONFIG_TOUCH_ONLY_INPUT
+  // No buttons on this watch: an app left out of touch nav cannot be navigated OR left, because the
+  // BACK that would exit it does not exist. Opt every app in. An app that drives touch itself is
+  // still safe -- its raw subscription disables the Tier-2 bridge (touch_nav_app_bridge_disabled),
+  // so it is never handed synthesized buttons on top of its own handling.
+  s_app_state_ptr->touch_nav_participating = true;
+#endif
   s_app_state_ptr->touch_nav_opted_in = false;
 #endif
 

@@ -187,6 +187,14 @@ typedef struct TouchNavState {
   //! Latest foreground ActionBarLayer snapshot; consulted when synthesising a tap.
   TouchNavActionBar action_bar;
 
+  //! Latched at Touchdown from the scrolling pref: with dragging off the widget set is kept out of
+  //! the gesture entirely and everything resolves to the button bridge, so a swipe steps the
+  //! selection instead of dragging the content.
+  bool scroll_off;
+  //! Latched alongside it: liftoff settles where the finger left the content, with no momentum
+  //! handed to the widget to coast on.
+  bool fling_off;
+
   //! Observability counters.
   struct {
     uint16_t started;

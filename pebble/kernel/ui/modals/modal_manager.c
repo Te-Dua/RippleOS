@@ -9,6 +9,7 @@
 #include <pbl/kernel/sem.h>
 #include <pbl/profiler/profiler.h>
 #include <pbl/services/compositor/compositor_transitions.h>
+#include <process_management/app_manager.h>
 
 #include <applib/touch_service.h>
 #include <applib/touch_service_private.h>
@@ -121,6 +122,22 @@ static void prv_send_will_focus_event(bool in_focus) {
 
 #ifdef CONFIG_TOUCH
 static Window *prv_get_visible_focused_window(void);
+static bool prv_modal_is_focused(void);
+
+#ifdef CONFIG_TOUCH_ONLY_INPUT
+// The kernel twin doubles as the watchface's twin on a watch with no buttons. The touch service
+// declines watchfaces (touch is reserved for watchapps), so no app twin exists while one runs and
+// every gesture would otherwise fall on the floor -- including the tap that opens the launcher.
+// In this mode the bridge stays live with no focused modal, and its effects land on the
+// watchface's click manager instead of the modal one.
+static bool prv_watchface_touch_mode(void) {
+  return !prv_modal_is_focused() && app_manager_is_watchface_running();
+}
+#else
+static bool prv_watchface_touch_mode(void) {
+  return false;
+}
+#endif
 
 // Touch-nav bridge effects for the kernel (modal) task.
 static bool prv_modal_touch_nav_is_animating(void *ctx) {
@@ -129,16 +146,29 @@ static bool prv_modal_touch_nav_is_animating(void *ctx) {
 }
 
 static bool prv_modal_touch_nav_top_overrides_back(void *ctx) {
+  if (prv_watchface_touch_mode()) {
+    // The watchface owns BACK itself (it dismisses the timeline peek) and has no window stack to
+    // pop, so report the override and let the click through.
+    return true;
+  }
   Window *window = prv_get_visible_focused_window();
   return window && window->overrides_back_button;
 }
 
 static bool prv_modal_touch_nav_top_tap_requires_action_bar(void *ctx) {
+  if (prv_watchface_touch_mode()) {
+    return false;
+  }
   Window *window = prv_get_visible_focused_window();
   return window && window->touch_tap_requires_action_bar;
 }
 
 static bool prv_modal_touch_nav_top_bridge_disabled(void *ctx) {
+  if (prv_watchface_touch_mode()) {
+    // Keep the bridge live: on the watchface it is the only thing that can turn a gesture into the
+    // button it stands for.
+    return false;
+  }
   Window *window = prv_get_visible_focused_window();
   // No focused modal window: keep the modal twin inert. The button path is
   // likewise gated on a focused modal (and asserts a window), so report
@@ -151,6 +181,12 @@ static bool prv_modal_touch_nav_top_bridge_disabled(void *ctx) {
 }
 
 static void prv_modal_touch_nav_pop_top(void *ctx) {
+  if (prv_watchface_touch_mode()) {
+    // Nothing to pop: the watchface is the bottom of the stack. top_overrides_back keeps the
+    // bridge off this path anyway; the guard is here so a future caller cannot pop a modal that
+    // is not the one being touched.
+    return;
+  }
   Window *window = prv_get_visible_focused_window();
   if (window) {
     window_stack_remove(window, true /* animated */);
@@ -158,6 +194,14 @@ static void prv_modal_touch_nav_pop_top(void *ctx) {
 }
 
 static void prv_modal_touch_nav_emit_button(void *ctx, ButtonId button) {
+  if (prv_watchface_touch_mode()) {
+#ifndef CONFIG_RECOVERY_FW
+    // Same click manager the physical buttons drive: SELECT opens the launcher, UP/DOWN run
+    // quick launch, BACK dismisses the timeline peek.
+    watchface_handle_touch_button(button);
+#endif
+    return;
+  }
   ClickManager *cm = modal_manager_get_click_manager();
   click_recognizer_handle_button_down(&cm->recognizers[button]);
   click_recognizer_handle_button_up(&cm->recognizers[button]);
@@ -204,7 +248,9 @@ static void prv_modal_recognizer_focus(Window *window) {
 // owns the gesture, and running the kernel manager too would double every counter/action for a
 // single gesture (an unfocusable modal such as Timeline Peek never passes this gate either).
 static void prv_modal_touch_nav_dispatch(const TouchEvent *touch_event, void *context) {
-  if (!prv_modal_is_focused()) {
+  // The watchface twin rides the same state: it only runs when no modal is focused, so the two
+  // modes can never both claim one gesture.
+  if (!prv_modal_is_focused() && !prv_watchface_touch_mode()) {
     return;
   }
   touch_nav_dispatch(touch_event, context);
