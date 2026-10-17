@@ -30,7 +30,10 @@ pages over duplicating knowledge here: `docs/community/contributing.md`
 CLI, one page per command, and `extending.md` for how to extend it),
 `docs/sdk/exporting.md` (SDK export machinery),
 `docs/development/emulation/emulator.md` (emulator workflow),
-`docs/development/tests/integration.md` (pytest suite on QEMU and devices).
+`docs/development/tests/integration.md` (pytest suite on QEMU and devices),
+`docs/development/riscv/esp32c3_flashing.md` (building, flashing and the
+console on ESP32-C3 hardware), `docs/development/riscv/esp32c3_app_memory.md`
+(how much heap a third-party app gets there, and how to read a failure).
 
 ## Code style
 
@@ -50,6 +53,32 @@ CLI, one page per command, and `extending.md` for how to extend it),
   default-level log capture; if a code path can fire repeatedly under
   normal use (e.g. play/pause spam, frequent state changes), it must not
   log at INFO.
+
+## ESP32-C3 hardware
+
+This board runs third-party ARM apps under an interpreter, so it has
+constraints the other platforms do not. Read
+`docs/development/riscv/esp32c3_app_memory.md` before concluding that an app
+which misbehaves has found a firmware bug — most of them are out of heap, and
+the console says so in one line once the hashed logs are decoded.
+
+Three things about it cost an afternoon each if rediscovered:
+
+- **Only one reader on `/dev/ttyACM*` at a time.** Two processes split the byte
+  stream between them, so captures come back short with lines missing and it
+  reads as a firmware that has stopped talking.
+- **The console dies on its own** after the board idles, and reattaching does
+  not revive it. The USB device stays enumerated, so it looks exactly like a
+  wedged watch. `esptool --chip esp32c3 --port <port> --after watchdog-reset
+  chip-id` brings it back without touching flash. Silence is not evidence of a
+  hang.
+- **The device re-enumerates between `ttyACM0` and `ttyACM1`** on every flash.
+  Check the path each time.
+
+A failing assert hangs this board rather than rebooting it, so anything that
+walks memory from a task that is being torn down — `heap_calc_totals()`,
+`pbl_thread_stack_info()` — takes the watch down with no console output. Read
+lock-free fields instead, and sample stacks from a task that is running.
 
 ## Firmware development
 

@@ -1,0 +1,226 @@
+%% PebbleOS Boot & Render Flow
+%% Render with: mmdc -i pebbleos_flow.mmd -o pebbleos_flow.svg
+%% Or paste into https://mermaid.live
+
+graph TD
+    subgraph BOOT ["Phase 1: Hardware Init (before FreeRTOS)"]
+        A1["_start<br/>(startup assembly)"] --> A2["Set up stack, .data, .bss"]
+        A2 --> A3["main()"]
+        A3 --> A4["soc_early_init()"]
+        A4 --> A5["enable_fault_handlers()"]
+        A5 --> A6["kernel_heap_init()"]
+        A6 --> A7["mbuf_init() + delay_init()"]
+        A7 --> A8["dbgserial_init() + rtc_init()"]
+        A8 --> A9["Create KernelMain task"]
+        A9 --> A10["vTaskStartScheduler()"]
+    end
+
+    subgraph MAIN_TASK ["Phase 2: Main Task Init (FreeRTOS running)"]
+        B1["main_task()"] --> B2["task_init() + MPU setup"]
+        B2 --> B3["kernel_applib_init()"]
+        B3 --> B4["events_init()<br/>(create 4 event queues)"]
+        B4 --> B5["new_timer_service_init()"]
+        B5 --> B6["init_drivers()<br/>(battery, display, audio)"]
+        B6 --> B7["display_init()<br/>(draw boot splash)"]
+        B7 --> B8["compositor_init()<br/>(create framebuffer)"]
+        B8 --> B9["kernel_ui_init()<br/>(GContext, animations)"]
+        B9 --> B10["services_init()<br/>(20+ subsystems)"]
+        B10 --> B11["debounced_button_init()"]
+        B11 --> B12["launcher_main_loop()"]
+    end
+
+    subgraph LAUNCHER_INIT ["Phase 3: Launcher Init"]
+        C1["prv_launcher_main_loop_init()"] --> C2["process_manager_init()"]
+        C2 --> C3["app_manager_init()"]
+        C3 --> C4["modal_manager_init()"]
+        C4 --> C5["shell_event_loop_init()"]
+        C5 --> C6["app_manager_start_first_app()"]
+        C6 --> C7["Create App task<br/>(PebbleTask_App)"]
+    end
+
+    subgraph APP_TASK ["App Task (Launcher)"]
+        D1["prv_app_task_main()"] --> D2["process_loader_load()<br/>(builtin: return main_func)"]
+        D2 --> D3["Call app main()"]
+        D3 --> D4["prv_main()<br/>(Launcher)"]
+        D4 --> D5["window_init() + push"]
+        D5 --> D6["prv_window_load()"]
+        D6 --> D7["app_menu_data_source_init()"]
+        D7 --> D8["launcher_menu_layer_init()<br/>(fonts, layers, menu)"]
+        D8 --> D9["app_event_loop()"]
+    end
+
+    subgraph EVENT_LOOP ["Phase 4: Event Loop (both tasks)"]
+        E1["Kernel Event Loop<br/>(event_take_timeout)"] --> E2{"Event type?"}
+        E2 -->|BUTTON| E3["Forward to app"]
+        E2 -->|RENDER_READY| E4["compositor_app_render_ready()"]
+        E2 -->|APP_LAUNCH| E5["Start new app"]
+        E2 -->|TICK| E6["Forward to app"]
+        E2 -->|CALLBACK| E7["Execute callback"]
+
+        F1["App Event Loop<br/>(app_event_loop)"] --> F2["event_loop_upkeep()"]
+        F2 --> F3{"Layers dirty?"}
+        F3 -->|Yes| F4["prv_render_app()"]
+        F3 -->|No| F5["Wait for event"]
+        F4 --> F6["window_render()<br/>(walk layer tree)"]
+        F6 --> F7["Post RENDER_READY<br/>to kernel"]
+        F7 --> F8["Wait for<br/>RENDER_FINISHED"]
+        F8 --> F5
+    end
+
+    A10 --> B1
+    B12 --> C1
+    C7 --> D1
+    D9 --> F1
+    C1 -.->|"enters"| E1
+
+    style BOOT fill:#1a1a2e,color:#e0e0e0,stroke:#333
+    style MAIN_TASK fill:#16213e,color:#e0e0e0,stroke:#333
+    style LAUNCHER_INIT fill:#0f3460,color:#e0e0e0,stroke:#333
+    style APP_TASK fill:#533483,color:#e0e0e0,stroke:#333
+    style EVENT_LOOP fill:#2b2d42,color:#e0e0e0,stroke:#333
+
+---
+
+%% Render Pipeline Detail
+graph LR
+    subgraph RENDER_PIPELINE ["Display Render Pipeline"]
+        R1["App marks<br/>layer dirty"] --> R2["event_loop_upkeep()<br/>detects dirty"]
+        R2 --> R3["prv_render_app()<br/>(walk layer tree,<br/>draw to app FB)"]
+        R3 --> R4["Post RENDER_READY<br/>event to kernel"]
+        R4 --> R5["compositor_app_<br/>render_ready()"]
+        R5 --> R6["compositor_<br/>render_app()"]
+        R6 --> R7["memset dest<br/>FB to black"]
+        R7 --> R8["Copy app FB to<br/>compositor FB<br/>(scale/bezel)"]
+        R8 --> R9["Render modals<br/>(if any)"]
+        R9 --> R10["framebuffer_<br/>dirty_all()"]
+        R10 --> R11["prv_compositor_<br/>flush()"]
+        R11 --> R12["display_update()<br/>(driver)"]
+        R12 --> R13["Convert 1bpp<br/>to XRGB8888"]
+        R13 --> R14["Write to<br/>ramfb memory"]
+        R14 --> R15["Post RENDER_<br/>FINISHED to app"]
+    end
+
+    style RENDER_PIPELINE fill:#1b2838,color:#e0e0e0,stroke:#333
+
+---
+
+%% Compositor State Machine
+stateDiagram-v2
+    [*] --> App : Boot complete
+
+    App --> AppTransitionPending : App launch requested
+    App --> AppAndModal : Transparent modal appears
+    App --> Modal : Opaque modal appears
+
+    AppTransitionPending --> Transitioning : First frame received\n+ animation exists
+    AppTransitionPending --> App : First frame received\n+ no animation
+    AppTransitionPending --> Modal : Modal appears\nbefore first frame
+
+    Transitioning --> App : Animation completes
+    Transitioning --> Modal : Modal covers transition
+
+    AppAndModal --> App : Modal closes
+    AppAndModal --> Modal : Modal becomes opaque
+
+    Modal --> App : Modal closes\n(no other modals)
+    Modal --> AppAndModal : Modal becomes transparent
+
+    state App {
+        [*] --> RenderApp
+        RenderApp --> CopyToDisplay
+        CopyToDisplay --> WaitForUpdate
+        WaitForUpdate --> RenderApp : Display done
+    }
+
+---
+
+%% Memory Layout
+graph TB
+    subgraph MEMORY ["RAM Memory Layout"]
+        M1["Kernel Stack<br/>(KernelMain + KernelBG)"]
+        M2["Kernel Heap<br/>(kernel_malloc)"]
+        M3["Kernel .bss + .data<br/>(static kernel data)"]
+        M4["Worker RAM<br/>[MPU: Worker R/W only]<br/>(code + data + heap + stack)"]
+        M5["App RAM<br/>[MPU: App R/W only]<br/>(code + data + heap + stack)"]
+        M6["Stack Guards<br/>[MPU: No Access]"]
+    end
+
+    M1 --- M2 --- M3 --- M4 --- M5 --- M6
+
+    style M1 fill:#e74c3c,color:white
+    style M2 fill:#e67e22,color:white
+    style M3 fill:#f39c12,color:white
+    style M4 fill:#2ecc71,color:white
+    style M5 fill:#3498db,color:white
+    style M6 fill:#95a5a6,color:white
+
+---
+
+%% Task Model
+graph TD
+    subgraph TASKS ["FreeRTOS Tasks"]
+        T1["PebbleTask_KernelMain<br/>Priority: HIGH<br/>Event loop, compositor,<br/>service handlers"]
+        T2["PebbleTask_KernelBackground<br/>Priority: LOW<br/>Background kernel work"]
+        T3["PebbleTask_App<br/>Priority: MED<br/>Foreground app/watchface<br/>(MPU restricted on ARM)"]
+        T4["PebbleTask_Worker<br/>Priority: LOW<br/>App worker thread<br/>(MPU restricted on ARM)"]
+        T5["PebbleTask_BTHost<br/>BT Host stack"]
+        T6["PebbleTask_BTController<br/>BT Controller"]
+        T7["PebbleTask_BTHCI<br/>BT HCI layer"]
+        T8["PebbleTask_NewTimers<br/>Software timer service"]
+        T9["PebbleTask_PULSE<br/>Debug/profiling"]
+    end
+
+    subgraph QUEUES ["Event Queues"]
+        Q1["from_kernel<br/>(14 entries)<br/>Highest priority"]
+        Q2["kernel<br/>(32 entries)"]
+        Q3["from_app<br/>(10 entries)"]
+        Q4["from_worker<br/>(5 entries)<br/>Lowest priority"]
+    end
+
+    T1 -->|self-post| Q1
+    T5 & T6 & T7 -->|driver events| Q2
+    T3 -->|RENDER_READY, etc| Q3
+    T4 -->|callbacks| Q4
+
+    Q1 & Q2 & Q3 & Q4 -->|"QueueSet<br/>multiplexed"| T1
+
+    style T1 fill:#e74c3c,color:white
+    style T3 fill:#3498db,color:white
+    style T4 fill:#2ecc71,color:white
+
+---
+
+%% Service Init Order
+graph TD
+    subgraph SERVICES ["Service Initialization Order"]
+        S1["1. persist_service"] --> S2["2. app_install_manager"]
+        S2 --> S3["3. blob_db"]
+        S3 --> S4["4. app_cache"]
+        S4 --> S5["5. phone_call_service"]
+        S5 --> S6["6. music_service"]
+        S6 --> S7["7. alarms"]
+        S7 --> S8["8. timeline_events"]
+        S8 --> S9["9. data_logging"]
+        S9 --> S10["10. wakeup"]
+        S10 --> S11["11. app_order"]
+        S11 --> S12["12. activity<br/>(DEFERRED until<br/>valid RTC time)"]
+        S12 --> S13["13. notifications"]
+        S13 --> S14["14. alerts"]
+        S14 --> S15["15. send_text"]
+        S15 --> S16["16. protobuf_log"]
+        S16 --> S17["17. weather"]
+        S17 --> S18["18. speaker"]
+        S18 --> S19["19. voice (if MIC)"]
+        S19 --> S20["20. app_glance"]
+        S20 --> S21["21. powermode"]
+    end
+
+    subgraph SKIPPED_RV ["Skipped on RISC-V"]
+        SK1["accel_manager"]
+        SK2["light (backlight)"]
+        SK3["bt_persistent_storage"]
+        SK4["bt_ctl"]
+    end
+
+    style SKIPPED_RV fill:#c0392b,color:white
+    style S12 fill:#f39c12,color:white
