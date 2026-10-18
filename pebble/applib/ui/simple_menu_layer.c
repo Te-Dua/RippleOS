@@ -5,6 +5,7 @@
 
 #include <applib/applib_malloc.auto.h>
 #include <applib/legacy2/ui/menu_layer_legacy2.h>
+#include <process_management/arm_thumb_interp.h>
 #include <process_management/process_manager.h>
 
 static int16_t get_header_height(struct MenuLayer *menu_layer, uint16_t section_index,
@@ -53,6 +54,8 @@ static void select_click(MenuLayer *menu_layer, MenuIndex *cell_index, void *cal
   SimpleMenuLayerSelectCallback cb =
       simple_menu->sections[cell_index->section].items[cell_index->row].callback;
   if (cb != nullptr) {
+    // The items belong to the app, so an ARM app's callback reaches here unwrapped.
+    cb = ARM_INTERP_WRAP_FP(cb);
     cb(cell_index->row, simple_menu->callback_context);
   }
 }
