@@ -6,6 +6,7 @@ version numbers look the way they do is in
 
 | Release | Branch | Tag | Date | Commit |
 | --- | --- | --- | --- | --- |
+| 2.5 | `release/2.5` | `v9.9.9-r2.5` | 2026-10-18 | `c53fd104` |
 | 2.4 | `release/2.4` | `v9.9.9-r2.4` | 2026-10-15 | `19626c42` |
 | 2.3 | `release/2.3` | `v9.9.9-r2.3` | 2026-09-30 | `2a70b297` |
 | 2.2 | `release/2.2` | `v9.9.9-r2.2` | 2026-09-17 | `ee6d9fc6` |
@@ -20,6 +21,52 @@ version numbers look the way they do is in
 | 1.2 | `release/1.2` | `v9.9.9-r1.2` | 2026-08-23 | `2c9201ab` |
 | 1.1 | `release/1.1` | `v9.9.9-r1.1` | 2026-08-23 | `3abbae21` |
 | 1.0 | `release/1.0` | `v9.9.9-r1.0` | 2026-08-22 | `b4eeee95` |
+
+---
+
+## 2.5 — 2026-10-18
+
+`release/2.5`, tagged `v9.9.9-r2.5`.
+
+The port rebased onto upstream `main` (`6e85f0be`, 2026-10-17). 2.4 sat on an
+upstream from 2026-09-08 and had fallen 1,021 commits behind; this release
+carries the same work as 16 commits on top of current upstream. Upstream's
+refactors in that window are absorbed: `src/fw` to `fw/` and top-level
+`drivers/`, C23, the device model (`pbl_i2c_bus`, `pbl_gpio`), `PBL_SYSCALL`,
+the `pbl` shell, the Kconfig-generated NimBLE config, per-board toolchains,
+and upng/uzlib as submodules.
+
+### Port changes from the rebase
+
+| commit | what |
+| --- | --- |
+| `8366dbf5`..`8ed9e940` | The port regrouped by area: build, kernel, RISC-V backend, battery, drivers, SoCs, boards, BLE, interpreter, graphics, app cache, touch, shared firmware edits, docs |
+| `294ef5a2` | **PNG resources are still streamed** from flash, so watchfaces with large backgrounds keep working on the C3. Upstream's upng became a submodule; the streaming decoder (`upng_load_stream()`) now lives in the `Te-Dua/upng` fork, branch `pebbleos`, behind `CONFIG_UPNG_STREAM` |
+| `040b7594` | The ESP boot hooks (reset reason, brownout backoff, boot diagnostics) moved into `board_early_init`/`board_init`, so `main.c` is upstream's unchanged |
+| `8ed9e940` | Console commands ported to the `pbl` shell (`arm load`, `arm install`, `mic_level`) |
+
+### Fixed
+
+| commit | what |
+| --- | --- |
+| `c53fd104` | **ESP32-C6: some apps never finished installing** (Time Traveler, every time at the same byte). esp-radio forwarded only the first mbuf of an inbound ACL packet; when the controller's 320-byte pool ran dry in a burst it chained 128-byte blocks, and NimBLE silently dropped the truncated packet. Fork commit `0b8fa0d` on `Te-Dua/esp-hal`. The C3 receives through a different path and was not affected |
+| `95261f82` | **Selecting a row in an ARM app's SimpleMenuLayer crashed the watch** (illegal instruction). The item callback lives in the app's own array and was called as native code; it now goes through the interpreter. Both boards |
+
+### Checked on hardware
+
+C3: boots, syncs, PNG backgrounds (Digital Blue Layers, TamaTime), 70-minute
+soak with no reboot. C6: boots, syncs, touch, app installs including Time
+Traveler. The SimpleMenuLayer fix is not yet confirmed on either watch.
+
+### Known issues
+
+- C6: one reset from `event_service` asserting on a full event queue for a
+  system task (non-release builds assert; release builds only log). The task
+  and event type were not captured.
+- C6: one blank screen with the USB console gone and the CPU idle, no reset
+  recorded. Cause unknown.
+- `GATT write failed (hdl 0x1b): 0x1a2` every 15 minutes is the ANCS
+  alive-check and is expected.
 
 ---
 
