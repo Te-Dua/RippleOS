@@ -7,14 +7,18 @@
  *
  * PWR is not a GPIO. It is the AXP2101's PWRON input, so its edges are read
  * from the PMU over I2C; the PMU's own long-press power-off is left alone.
- * Both are polled from one timer: BOOT every tick with a two-sample debounce,
- * PWR every fifth tick, since each read is a transaction on the bus touch
- * shares. Real down and up events let holds, long presses and repeats work,
+ * Both are read from one timer, which only runs fast while a button is down:
+ * BOOT every tick with a two-sample debounce, PWR every fifth tick, since each
+ * read is a transaction on the bus touch shares. With both up, BOOT's edge
+ * interrupt restarts the fast poll, and PWR -- whose edges the PMU latches --
+ * is read at a slow rate so the CPU is not woken 50 times a second for
+ * nothing. Real down and up events let holds, long presses and repeats work,
  * which touch's instant press-and-release cannot do.
  */
 
 #include <pbl/drivers/button.h>
 #include <pbl/drivers/debounced_button.h>
+#include <pbl/drivers/exti.h>
 
 #include "board/board.h"
 #include <pbl/drivers/battery/axp2101.h>
@@ -27,6 +31,7 @@
 
 #define POLL_MS 20
 #define PWRKEY_POLL_TICKS 5
+#define IDLE_POLL_MS 100
 
 #define BOOT_BUTTON BUTTON_ID_SELECT
 #define PWR_BUTTON BUTTON_ID_BACK
@@ -36,6 +41,7 @@ static uint8_t s_state;
 static bool s_boot_last;
 static bool s_pwrkey_ok;
 static unsigned s_ticks;
+static bool s_fast;
 
 static bool prv_boot_raw(void) {
   const ButtonConfig *cfg = &BOARD_CONFIG_BUTTON.buttons[BOOT_BUTTON];
@@ -56,6 +62,39 @@ static void prv_set(ButtonId id, bool pressed) {
   event_put(&e);
 }
 
+static ExtiConfig prv_boot_exti(void) {
+  const ButtonConfig *cfg = &BOARD_CONFIG_BUTTON.buttons[BOOT_BUTTON];
+  return (ExtiConfig){ .gpio_pin = cfg->pin, .pull = cfg->pull };
+}
+
+static void prv_poll(void *unused);
+
+static void prv_set_fast(bool fast) {
+  if (fast == s_fast) {
+    return;
+  }
+  s_fast = fast;
+  s_ticks = 0;
+  new_timer_start(s_poll_timer, fast ? POLL_MS : IDLE_POLL_MS, prv_poll, NULL,
+                  TIMER_START_FLAG_REPEATING);
+  if (!fast) {
+    exti_enable(prv_boot_exti());
+    /* A press between the last read and the enable raised no edge. */
+    if (prv_boot_raw()) {
+      prv_set_fast(true);
+    }
+  }
+}
+
+static void prv_wake_cb(void *unused) {
+  prv_set_fast(true);
+}
+
+static void prv_boot_isr(void) {
+  /* The GPIO ISR has already masked the pin; prv_set_fast(false) re-arms it. */
+  new_timer_add_work_callback_from_isr(prv_wake_cb, NULL);
+}
+
 static void prv_poll(void *unused) {
   const bool boot = prv_boot_raw();
   if (boot == s_boot_last) {
@@ -63,7 +102,7 @@ static void prv_poll(void *unused) {
   }
   s_boot_last = boot;
 
-  if (s_pwrkey_ok && ++s_ticks >= PWRKEY_POLL_TICKS) {
+  if (s_pwrkey_ok && (!s_fast || ++s_ticks >= PWRKEY_POLL_TICKS)) {
     s_ticks = 0;
     const uint8_t edges = axp2101_pwrkey_take_edges();
     /* Both edges in one window is a click: press first. */
@@ -74,6 +113,8 @@ static void prv_poll(void *unused) {
       prv_set(PWR_BUTTON, false);
     }
   }
+
+  prv_set_fast(s_state != 0 || boot);
 }
 
 void button_init(void) {
@@ -89,7 +130,9 @@ void debounced_button_init(void) {
 
   s_poll_timer = new_timer_create();
   PBL_ASSERTN(s_poll_timer != TIMER_INVALID_ID);
-  new_timer_start(s_poll_timer, POLL_MS, prv_poll, NULL, TIMER_START_FLAG_REPEATING);
+  exti_configure_pin(prv_boot_exti(), ExtiTrigger_Falling, prv_boot_isr);
+  s_fast = false;
+  prv_set_fast(true);
 }
 
 void button_set_rotated(bool rotated) {
