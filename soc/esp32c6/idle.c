@@ -14,6 +14,8 @@
 void esp32c6_intr_dispatch(uint32_t line);
 void esp32c6_tick_start(void);
 void esp32c6_tick_ack(void);
+void esp32c6_tick_sleep(uint32_t ticks);
+uint32_t esp32c6_tick_resume(void);
 void esp32c6_gpio_isr(void);
 void esp32c6_i2c_isr(void);
 
@@ -58,16 +60,28 @@ void pbl_riscv_soc_tick_start(void) { esp32c6_tick_start(); }
 // The tick is ours, not a generic one the kernel can set up.
 bool pbl_soc_tick_enable(void) { return false; }
 
+//! Longest tickless sleep; a minute keeps the tick arithmetic far from
+//! overflow and costs nothing, since a wake with no timeout due just sleeps again.
+#define MAX_SLEEP_TICKS 60000u
+
 void pbl_soc_idle(pbl_tick_t max_ticks) {
-  (void)max_ticks;
   if (!idle_is_allowed()) {
     return;
   }
-  // No tickless sleep here yet: wfi wakes on the next interrupt and the tick
-  // keeps running, so the kernel's clock needs no catching up.
+  // Tickless: the tick is moved out to the next timeout, so an idle watch is
+  // not woken a thousand times a second. Any other interrupt ends the sleep
+  // early, and the ticks that passed are counted on the way out.
+  if (max_ticks > MAX_SLEEP_TICKS) {
+    max_ticks = MAX_SLEEP_TICKS;
+  }
   __asm volatile("csrci mstatus, 8" ::: "memory");
   if (pbl_idle_confirm()) {
+    esp32c6_tick_sleep(max_ticks);
     __asm volatile("wfi");
+    const uint32_t elapsed = esp32c6_tick_resume();
+    if (elapsed != 0) {
+      pbl_idle_slept(elapsed);
+    }
   }
   __asm volatile("csrsi mstatus, 8" ::: "memory");
 }

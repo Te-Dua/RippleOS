@@ -217,29 +217,68 @@ static void prv_early_puts(const char *s);
  * (mstatus.MIE=1). The SYSTIMER interrupt is routed to CPU interrupt line 7
  * and handled by prv_systick_isr in portASM.S (at vector table offset 0x1c).
  */
+static uint64_t prv_systimer_now(void) {
+  SYSTIMER_UNIT0_OP = (1u << 30);
+  for (int i = 0; i < 100 && !(SYSTIMER_UNIT0_OP & (1u << 29)); i++) {
+  }
+  uint32_t hi = SYSTIMER_UNIT0_VAL_HI;
+  uint32_t lo = SYSTIMER_UNIT0_VAL_LO;
+  return ((uint64_t)hi << 32) | lo;
+}
+
+//! SYSTIMER count at which the kernel last counted a tick.
+static uint64_t s_tick_at;
+
+//! Arms TARGET0 at @p target, or just ahead of now if that has passed: the
+//! comparator does not fire for a target already behind the counter.
+static void prv_tick_set_target(uint64_t target) {
+  const uint64_t now = prv_systimer_now();
+  if ((int64_t)(target - now) < 16) {
+    target = now + 16;
+  }
+  SYSTIMER_TARGET0_HI_REG = (uint32_t)(target >> 32);
+  SYSTIMER_TARGET0_LO_REG = (uint32_t)target;
+  SYSTIMER_COMP0_LOAD_REG = 1;
+}
+
+static void prv_tick_clear(void) {
+  SYSTIMER_INT_CLR_REG = (1u << 0);
+  CPU_INT_CLEAR_PULSE(SYSTIMER_CPU_INT_LINE);
+}
+
 //! Acknowledges a SYSTIMER tick and arms the next one.
 //!
 //! TARGET0 is in alarm mode -- it fires once and the handler re-arms it --
 //! so this has to run on every tick or the clock stops. Called from the
 //! SoC's interrupt hook, which then runs the kernel's tick.
 void esp32c6_tick_ack(void) {
-  SYSTIMER_INT_CLR_REG = (1u << 0);
-  CPU_INT_CLEAR_PULSE(SYSTIMER_CPU_INT_LINE);
+  prv_tick_clear();
 
-  /* Re-arm against UNIT0, which the ROM leaves running: latch the counter,
-   * then set the target one period ahead of where it is now. */
-  SYSTIMER_UNIT0_OP = (1u << 30);
-  for (int i = 0; i < 100 && !(SYSTIMER_UNIT0_OP & (1u << 29)); i++) {
+  const uint64_t now = prv_systimer_now();
+  s_tick_at += ESP32C6_SYSTIMER_TICK_PERIOD;
+  /* Fallen a whole period behind: drop the ticks rather than replay them. */
+  if (now - s_tick_at >= ESP32C6_SYSTIMER_TICK_PERIOD) {
+    s_tick_at = now;
   }
-  uint32_t lo = SYSTIMER_UNIT0_VAL_LO;
-  uint32_t hi = SYSTIMER_UNIT0_VAL_HI;
-  lo += ESP32C6_SYSTIMER_TICK_PERIOD;
-  if (lo < ESP32C6_SYSTIMER_TICK_PERIOD) {
-    hi++;
-  }
-  SYSTIMER_TARGET0_HI_REG = hi;
-  SYSTIMER_TARGET0_LO_REG = lo;
-  SYSTIMER_COMP0_LOAD_REG = 1;
+  prv_tick_set_target(s_tick_at + ESP32C6_SYSTIMER_TICK_PERIOD);
+}
+
+//! Moves the next tick @p ticks periods past the last one, for a tickless
+//! sleep. Call with interrupts masked, then esp32c6_tick_resume() on waking.
+void esp32c6_tick_sleep(uint32_t ticks) {
+  prv_tick_set_target(s_tick_at + (uint64_t)ticks * ESP32C6_SYSTIMER_TICK_PERIOD);
+}
+
+//! Ends a tickless sleep: returns the whole ticks that passed and re-arms the
+//! next one. A tick interrupt left pending is cleared, because the count
+//! returned already includes it.
+uint32_t esp32c6_tick_resume(void) {
+  const uint64_t now = prv_systimer_now();
+  const uint32_t elapsed = (uint32_t)((now - s_tick_at) / ESP32C6_SYSTIMER_TICK_PERIOD);
+  s_tick_at += (uint64_t)elapsed * ESP32C6_SYSTIMER_TICK_PERIOD;
+  prv_tick_clear();
+  prv_tick_set_target(s_tick_at + ESP32C6_SYSTIMER_TICK_PERIOD);
+  return elapsed;
 }
 
 void esp32c6_tick_start(void) {
@@ -265,16 +304,9 @@ void esp32c6_tick_start(void) {
    * bit 30 = 0 → alarm mode (fires once, ISR reprimes) */
   SYSTIMER_TARGET0_CONF_R = 0;
 
-  /* Step 3: read UNIT0 current value and set TARGET0 = now + 1 tick period. */
-  SYSTIMER_UNIT0_OP = (1u << 30);  /* trigger UNIT0 snapshot */
-  for (int _i = 0; _i < 100000 && !(SYSTIMER_UNIT0_OP & (1u << 29)); _i++) {}
-  uint32_t lo = SYSTIMER_UNIT0_VAL_LO;
-  uint32_t hi = SYSTIMER_UNIT0_VAL_HI;
-  lo += ESP32C6_SYSTIMER_TICK_PERIOD;
-  if (lo < ESP32C6_SYSTIMER_TICK_PERIOD) hi++;  /* carry */
-  SYSTIMER_TARGET0_HI_REG = hi;
-  SYSTIMER_TARGET0_LO_REG = lo;
-  SYSTIMER_COMP0_LOAD_REG = 1;  /* latch target into comparator 0 */
+  /* Step 3: set TARGET0 one tick period ahead of UNIT0. */
+  s_tick_at = prv_systimer_now();
+  prv_tick_set_target(s_tick_at + ESP32C6_SYSTIMER_TICK_PERIOD);
 
   /* Step 4: enable comparator 0 in SYSTIMER_CONF (bit 24 = target0_work_en) */
   SYSTIMER_CONF_REG |= (1u << 24);
