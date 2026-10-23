@@ -38,6 +38,7 @@
 #include <pbl/logging/logging.h>
 #include "system/passert.h"
 #include <pbl/kernel/delay.h>
+#include <pbl/kernel/sched.h>
 #include <pbl/util/size.h>
 
 #include "esp32c6_regs.h"
@@ -228,6 +229,7 @@ typedef struct {
 #define QSPI_ADDR_FOR_CMD(cmd) ((uint32_t)(cmd) << 16)
 
 /* DCS */
+#define DCS_SLPIN    0x10
 #define DCS_SLPOUT   0x11
 #define DCS_DISPOFF  0x28
 #define DCS_DISPON   0x29
@@ -254,6 +256,7 @@ typedef struct {
 #define COLMOD_RGB565 0x55
 
 static bool s_initialized;
+static bool s_panel_asleep;
 static bool s_spi2_failed;
 
 static void prv_spi2_sync(void) {
@@ -558,11 +561,78 @@ static void prv_lut_init(void) {
   s_lut_ready = true;
 }
 
+static void prv_delay_us(uint32_t us) {
+  if (pbl_kernel_is_running()) {
+    pbl_sleep_ms((int)((us + 999u) / 1000u));
+  } else {
+    pbl_busy_wait_us(us);
+  }
+}
+
+/*
+ * Sleep out through display on, then the given brightness. Run at boot and on
+ * every wake from sleep, because the panel comes out of sleep without the
+ * settings that follow SLPOUT here.
+ */
+static void prv_panel_wake(uint8_t brightness) {
+  const uint8_t spimode = CO5300_SPIMODECTL_QSPI;
+  const uint8_t colmod = COLMOD_RGB565;
+  const uint8_t tear_scanline[2] = {0x01, 0xD1};
+  const uint8_t teon = 0x00;
+  const uint8_t ctrld = 0x20;       /* brightness control block on */
+  const uint8_t bright_hbm = 0xFF;
+  const uint8_t bright_off = 0x00;
+  /* The panel's own window: columns 22..431 and rows 0..501, which is where
+   * PANEL_X_OFFSET comes from. */
+  const uint8_t caset[4] = {0x00, 0x16, 0x01, 0xAF};
+  const uint8_t raset[4] = {0x00, 0x00, 0x01, 0xF5};
+
+  prv_cmd(DCS_SLPOUT, NULL, 0);
+  prv_delay_us(CO5300_SLPOUT_DELAY_US);
+
+  prv_cmd(CO5300_SPIMODECTL, &spimode, 1);
+  prv_cmd(DCS_COLMOD, &colmod, 1);
+  prv_cmd(CO5300_TEAR_SCANLINE, tear_scanline, sizeof(tear_scanline));
+  prv_cmd(DCS_TEON, &teon, 1);
+  prv_cmd(DCS_WRCTRLD, &ctrld, 1);
+  prv_delay_us(10000u);
+  prv_cmd(CO5300_BRIGHT_HBM, &bright_hbm, 1);
+  prv_delay_us(10000u);
+  /* Brightness goes to zero across DISPON and comes up at the end, which is
+   * the order the vendor uses -- it hides the first frame of RAM contents. */
+  prv_cmd(DCS_WRDISBV, &bright_off, 1);
+  prv_delay_us(10000u);
+  prv_cmd(DCS_CASET, caset, sizeof(caset));
+  prv_cmd(DCS_RASET, raset, sizeof(raset));
+  prv_cmd(DCS_DISPON, NULL, 0);
+  prv_delay_us(10000u);
+  prv_cmd(DCS_WRDISBV, &brightness, 1);
+}
+
+/*
+ * At brightness 0 an AMOLED is black but still scanning, so the panel sleeps
+ * instead. Frame memory still accepts writes while it sleeps, so updates made
+ * in the dark are on screen when it wakes.
+ */
 void co5300_set_brightness(uint8_t brightness) {
   if (!s_initialized) {
     return;
   }
   prv_spi2_ensure_clocked();
+  if (brightness == 0) {
+    prv_cmd(DCS_WRDISBV, &brightness, 1);
+    if (!s_panel_asleep) {
+      prv_cmd(DCS_DISPOFF, NULL, 0);
+      prv_cmd(DCS_SLPIN, NULL, 0);
+      s_panel_asleep = true;
+    }
+    return;
+  }
+  if (s_panel_asleep) {
+    s_panel_asleep = false;
+    prv_panel_wake(brightness);
+    return;
+  }
   prv_cmd(DCS_WRDISBV, &brightness, 1);
 }
 
@@ -598,39 +668,7 @@ void display_init(void) {
    * Note the panel also needs its VCI rail, which comes off the AXP2101 --
    * see axp2101_enable_panel_rails(), called from board_init().
    */
-  const uint8_t spimode = CO5300_SPIMODECTL_QSPI;
-  const uint8_t colmod = COLMOD_RGB565;
-  const uint8_t tear_scanline[2] = {0x01, 0xD1};
-  const uint8_t teon = 0x00;
-  const uint8_t ctrld = 0x20;       /* brightness control block on */
-  const uint8_t bright_hbm = 0xFF;
-  const uint8_t bright_off = 0x00;
-  const uint8_t bright_full = 0xFF;
-  /* The panel's own window: columns 22..431 and rows 0..501, which is where
-   * PANEL_X_OFFSET comes from. */
-  const uint8_t caset[4] = {0x00, 0x16, 0x01, 0xAF};
-  const uint8_t raset[4] = {0x00, 0x00, 0x01, 0xF5};
-
-  prv_cmd(DCS_SLPOUT, NULL, 0);
-  pbl_busy_wait_us(CO5300_SLPOUT_DELAY_US);
-
-  prv_cmd(CO5300_SPIMODECTL, &spimode, 1);
-  prv_cmd(DCS_COLMOD, &colmod, 1);
-  prv_cmd(CO5300_TEAR_SCANLINE, tear_scanline, sizeof(tear_scanline));
-  prv_cmd(DCS_TEON, &teon, 1);
-  prv_cmd(DCS_WRCTRLD, &ctrld, 1);
-  pbl_busy_wait_us(10000u);
-  prv_cmd(CO5300_BRIGHT_HBM, &bright_hbm, 1);
-  pbl_busy_wait_us(10000u);
-  /* Brightness goes to zero across DISPON and comes up at the end, which is
-   * the order the vendor uses -- it hides the first frame of RAM contents. */
-  prv_cmd(DCS_WRDISBV, &bright_off, 1);
-  pbl_busy_wait_us(10000u);
-  prv_cmd(DCS_CASET, caset, sizeof(caset));
-  prv_cmd(DCS_RASET, raset, sizeof(raset));
-  prv_cmd(DCS_DISPON, NULL, 0);
-  pbl_busy_wait_us(10000u);
-  prv_cmd(DCS_WRDISBV, &bright_full, 1);
+  prv_panel_wake(0xFF);
 
   if (s_spi2_failed) {
     PBL_LOG_ERR("CO5300 did not complete its init sequence");
