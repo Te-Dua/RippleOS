@@ -88,6 +88,8 @@
 #define PCR_CLK_EN             (1u << 0)
 #define PCR_RST_EN             (1u << 1)
 
+#define PCR_CPU_WAITI_CONF     PCR_CONF(0x114)
+#define PCR_CPU_WAIT_MODE_FORCE_ON (1u << 3)
 #define PCR_UART0_CONF         PCR_CONF(0x000)
 #define PCR_UART1_CONF         PCR_CONF(0x00C)
 #define PCR_I2C0_CONF          PCR_CONF(0x020)
@@ -295,6 +297,10 @@ void esp32c6_tick_start(void) {
   /* UNIT0 is already running (ROM sets SYSTIMER_CONF bit 30 = unit0_work_en).
    * Use UNIT0 for ticks. Configure TARGET0 against UNIT0 (TARGET0_CONF bit 31 = 0).
    * Preserve SYSTIMER_CONF bits — use |= to not stop the running UNIT0 counter. */
+
+  /* Gate the CPU clock while it sits in wfi; the reset default keeps it
+   * running. Done here rather than at reset so the boot stays debuggable. */
+  PCR_CPU_WAITI_CONF &= ~PCR_CPU_WAIT_MODE_FORCE_ON;
 
   /* Step 1: ensure clock gate is open (bit 31); UNIT0 (bit 30) already set by ROM */
   SYSTIMER_CONF_REG |= (1u << 31);  /* clk_en — preserves unit0_work_en (bit 30) */
