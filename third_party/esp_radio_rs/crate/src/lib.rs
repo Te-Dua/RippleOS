@@ -4,6 +4,7 @@
 mod rtos;
 
 use core::panic::PanicInfo;
+use core::task::{Context, Poll, RawWaker, RawWakerVTable, Waker};
 
 use esp_radio::ble::controller::BleConnector;
 
@@ -116,12 +117,41 @@ pub extern "C" fn pebble_ble_rs_hci_write(buf: *const u8, len: usize) -> i32 {
     }
 }
 
-/// Read one HCI packet. Returns bytes written, 0 if none pending.
+static mut RX_NOTIFY: Option<extern "C" fn()> = None;
+
+fn rx_notify() {
+    if let Some(cb) = unsafe { RX_NOTIFY } {
+        cb();
+    }
+}
+
+static RX_WAKER_VTABLE: RawWakerVTable = RawWakerVTable::new(
+    |_| RawWaker::new(core::ptr::null(), &RX_WAKER_VTABLE),
+    |_| rx_notify(),
+    |_| rx_notify(),
+    |_| {},
+);
+
+/// Register the function called when the controller has an HCI packet ready.
+/// It runs in whichever context queued the packet, so it must only signal.
+#[unsafe(no_mangle)]
+pub extern "C" fn pebble_ble_rs_hci_set_rx_notify(cb: extern "C" fn()) {
+    unsafe { RX_NOTIFY = Some(cb) };
+}
+
+/// Read one HCI packet. Returns bytes written, 0 if none pending. A 0 arms the
+/// rx notify for the next packet.
 #[unsafe(no_mangle)]
 pub extern "C" fn pebble_ble_rs_hci_read(buf: *mut u8, len: usize) -> usize {
     let slice = unsafe { core::slice::from_raw_parts_mut(buf, len) };
     match unsafe { (&mut *core::ptr::addr_of_mut!(CONNECTOR)).as_mut() } {
-        Some(c) => c.next(slice).unwrap_or(0),
+        Some(c) => {
+            let waker = unsafe { Waker::from_raw(RawWaker::new(core::ptr::null(), &RX_WAKER_VTABLE)) };
+            match c.poll_next(&mut Context::from_waker(&waker), slice) {
+                Poll::Ready(n) => n,
+                Poll::Pending => 0,
+            }
+        }
         None => 0,
     }
 }

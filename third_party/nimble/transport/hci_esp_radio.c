@@ -45,9 +45,13 @@
  * Used to block the RX task instead of dropping packets. */
 static struct pbl_sem s_acl_pool_avail;
 
+/* Given by esp-radio when it queues a packet for us. */
+static struct pbl_sem s_rx_ready;
+
 /* esp-radio's C API (third_party/esp_radio_rs/crate/src/lib.rs). */
 int pebble_ble_rs_hci_write(const uint8_t *buf, size_t len);
 size_t pebble_ble_rs_hci_read(uint8_t *buf, size_t len);
+void pebble_ble_rs_hci_set_rx_notify(void (*cb)(void));
 /* Controller bring-up plus link-layer interrupt routing (glue.c). */
 int esp_ble_controller_start(void);
 
@@ -66,10 +70,13 @@ int esp_ble_controller_start(void);
  */
 #define TX_BUF_SIZE 260
 
-/* Poll interval while idle. The host blocks on command completions, so this is
- * the latency floor for every HCI round trip; one tick keeps that negligible
- * against a 30 ms connection interval without spinning. */
+/* Poll interval until the controller has produced its first packet. Before
+ * then the read cannot arm the rx notify, so the task has to look. */
 #define RX_POLL_MS 1
+
+/* Longest wait for the rx notify once it is armed; only a backstop, a packet
+ * normally wakes the task straight away. */
+#define RX_NOTIFY_TIMEOUT_MS 1000
 
 static uint32_t s_dropped_evt;
 
@@ -152,16 +159,28 @@ static void prv_handle_acl(const uint8_t *pkt, size_t len) {
   }
 }
 
+static void prv_rx_notify(void) {
+  pbl_sem_give(&s_rx_ready);
+}
+
 static void prv_hci_task_main(void *unused) {
   static uint8_t rx_buf[RX_BUF_SIZE];
+  bool armed = false;
 
   while (true) {
     size_t len = pebble_ble_rs_hci_read(rx_buf, sizeof(rx_buf));
 
     if (len == 0) {
-      pbl_sleep_ms(RX_POLL_MS);
+      // Polling every tick kept the CPU from ever idling for more than a few
+      // ms, so once the controller is up the task waits to be told.
+      if (armed) {
+        (void)pbl_sem_take(&s_rx_ready, PBL_MSEC(RX_NOTIFY_TIMEOUT_MS));
+      } else {
+        pbl_sleep_ms(RX_POLL_MS);
+      }
       continue;
     }
+    armed = true;
 
 
     switch (rx_buf[0]) {
@@ -193,6 +212,8 @@ void ble_transport_ll_init(void) {
   /* Install a put-callback on the ACL mempool so we wake up when the host
    * frees a buffer. Same pattern as hci_sf32lb52.c. */
   pbl_sem_init(&s_acl_pool_avail, 0, 1);
+  pbl_sem_init(&s_rx_ready, 0, 1);
+  pebble_ble_rs_hci_set_rx_notify(prv_rx_notify);
   ble_transport_register_put_acl_from_ll_cb(prv_acl_put_signal);
 
   // The kernel no longer allocates thread stacks, so the transport owns it.
