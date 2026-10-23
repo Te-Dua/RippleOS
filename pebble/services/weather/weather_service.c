@@ -10,6 +10,8 @@
 #include <pbl/services/app_session.h>
 #include <pbl/services/blob_db/watch_app_prefs_db.h>
 #include <pbl/services/blob_db/weather_db.h>
+#include <pbl/services/bluetooth/bt_settings.h>
+#include <pbl/kernel/work.h>
 #include <pbl/services/time.h>
 #include <pbl/services/weather/weather_service.h>
 #include <pbl/services/weather/weather_service_private.h>
@@ -268,6 +270,26 @@ void weather_service_destroy_default_forecast(WeatherLocationForecast *forecast)
   }
 }
 
+// A phone sync writes the weather db in a burst, and one event per write
+// filled the app's event queue faster than a glance reloading weather from
+// flash could drain it. Subscribers only reload, so a burst becomes one event.
+#define WEATHER_EVENT_COALESCE_MS 250
+
+static WeatherEventType s_event_type;
+
+static void prv_put_event_cb(struct pbl_work *work) {
+  PebbleEvent e = (PebbleEvent){
+    .type = PEBBLE_WEATHER_EVENT,
+    .weather = (PebbleWeatherEvent){
+      .type = s_event_type,
+    },
+  };
+
+  event_put(&e);
+}
+
+static PBL_DELAYED_WORK_DEFINE(s_event_work, prv_put_event_cb);
+
 static void prv_blobdb_event_handler(PebbleEvent *event, void *context) {
   const PebbleBlobDBEvent *blobdb_event = &event->blob_db;
   const BlobDBId blobdb_id = blobdb_event->db_id;
@@ -294,14 +316,11 @@ static void prv_blobdb_event_handler(PebbleEvent *event, void *context) {
 
   prv_update_default_location_cache();
 
-  PebbleEvent e = (PebbleEvent){
-    .type = PEBBLE_WEATHER_EVENT,
-    .weather = (PebbleWeatherEvent){
-      .type = type,
-    },
-  };
-
-  event_put(&e);
+  s_event_type = type;
+  if (!pbl_delayed_work_is_pending(&s_event_work)) {
+    pbl_delayed_work_schedule(&pbl_sys_workq_high, &s_event_work,
+                              PBL_MSEC(WEATHER_EVENT_COALESCE_MS));
+  }
 }
 
 void weather_service_init(void) {
