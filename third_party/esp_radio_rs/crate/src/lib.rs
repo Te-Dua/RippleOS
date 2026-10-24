@@ -80,6 +80,11 @@ fn panic(info: &PanicInfo) -> ! {
         data: [0; 160],
         len: 0,
     };
+    // The record keeps 63 bytes, so the file goes first and only by its name.
+    if let Some(loc) = info.location() {
+        let file = loc.file().rsplit('/').next().unwrap_or("");
+        let _ = write!(buf, "{}: ", file);
+    }
     let _ = write!(buf, "{}", info.message());
     let line = info.location().map_or(0, |l| l.line());
     unsafe { pebble_rust_panic_at(buf.data.as_ptr(), buf.len, line) }
