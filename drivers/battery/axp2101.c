@@ -89,6 +89,7 @@
  * so 3.3V is (3300 - 500) / 100. Values taken from Waveshare's firmware for
  * this board and consistent with the datasheet's ALDO range. */
 #define AXP2101_DCDC_EN          0x80
+#define AXP2101_DCDC_EN_UNUSED   0x1Eu /* DCDC2-5: no inductors on this board */
 #define AXP2101_DCDC1_VOLTAGE    0x82
 #define AXP2101_LDO_EN2          0x91
 #define AXP2101_LDO_EN1          0x90
@@ -209,11 +210,10 @@ void axp2101_enable_panel_rails(void) {
    * light the panel; it only makes the two rails that matter explicit rather
    * than inherited.
    *
-   * Waveshare gets to the same place by clearing DCDC_EN, LDO_EN1 and LDO_EN2
-   * first, which switches off ALDO3, ALDO4 and both BLDOs. That is deliberate
-   * power saving on their part and is not copied: this only ever raises a
-   * rail, so a rail another device on the board is living on cannot be pulled
-   * out from under it, and DCDC1 -- the system rail -- is left alone.
+   * Everything else is switched off. The schematic wires only DCDC1 (the
+   * system rail), ALDO1 (the codecs' A3V3) and ALDO2; DCDC2-4 have no inductor
+   * fitted, and ALDO3/4, the BLDOs, CPUSLDO and the DLDOs go to test points.
+   * The bootloader leaves all of them on, which costs battery for nothing.
    */
 
   /* Read the rails this driver does not write, before writing anything. They
@@ -242,10 +242,13 @@ void axp2101_enable_panel_rails(void) {
     return;
   }
 
-  if (!prv_update_reg(AXP2101_LDO_EN1, AXP2101_LDO_EN1_ALDO1 | AXP2101_LDO_EN1_ALDO2,
-                      AXP2101_LDO_EN1_ALDO1 | AXP2101_LDO_EN1_ALDO2)) {
+  if (!prv_write_reg(AXP2101_LDO_EN1, AXP2101_LDO_EN1_ALDO1 | AXP2101_LDO_EN1_ALDO2)) {
     PBL_LOG_ERR("AXP2101: could not enable the panel rails");
     return;
+  }
+  if (!prv_write_reg(AXP2101_LDO_EN2, 0) ||
+      !prv_update_reg(AXP2101_DCDC_EN, AXP2101_DCDC_EN_UNUSED, 0)) {
+    PBL_LOG_ERR("AXP2101: could not switch off the unused rails");
   }
 
   /* Read the three registers back, so a JTAG dump can say whether the rails
