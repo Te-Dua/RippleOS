@@ -14,7 +14,7 @@
 
 void esp32c6_intr_dispatch(uint32_t line);
 void esp32c6_tick_start(void);
-void esp32c6_tick_ack(void);
+bool esp32c6_tick_ack(void);
 void esp32c6_tick_sleep(uint32_t ticks);
 uint32_t esp32c6_tick_resume(void);
 void esp32c6_gpio_isr(void);
@@ -41,8 +41,9 @@ void pbl_riscv_soc_irq(uint32_t line) {
     case TICK_CPU_INT_LINE:
       // TARGET0 is an alarm: it has to be re-armed before the kernel's tick
       // runs, or a long tick handler delays the next one.
-      esp32c6_tick_ack();
-      pbl_kernel_tick_isr();
+      if (esp32c6_tick_ack()) {
+        pbl_kernel_tick_isr();
+      }
       return;
     case GPIO_CPU_INT_LINE:
       esp32c6_gpio_isr();

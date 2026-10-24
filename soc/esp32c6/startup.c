@@ -252,17 +252,24 @@ static void prv_tick_clear(void) {
 //!
 //! TARGET0 is in alarm mode -- it fires once and the handler re-arms it --
 //! so this has to run on every tick or the clock stops. Called from the
-//! SoC's interrupt hook, which then runs the kernel's tick.
-void esp32c6_tick_ack(void) {
+//! SoC's interrupt hook, which then runs the kernel's tick only if this
+//! returns true: the line can fire again before a period has passed, and
+//! counting that made the kernel's clock run fast.
+bool esp32c6_tick_ack(void) {
   prv_tick_clear();
 
   const uint64_t now = prv_systimer_now();
+  if ((int64_t)(now - s_tick_at) < (int64_t)ESP32C6_SYSTIMER_TICK_PERIOD) {
+    prv_tick_set_target(s_tick_at + ESP32C6_SYSTIMER_TICK_PERIOD);
+    return false;
+  }
   s_tick_at += ESP32C6_SYSTIMER_TICK_PERIOD;
   /* Fallen a whole period behind: drop the ticks rather than replay them. */
   if (now - s_tick_at >= ESP32C6_SYSTIMER_TICK_PERIOD) {
     s_tick_at = now;
   }
   prv_tick_set_target(s_tick_at + ESP32C6_SYSTIMER_TICK_PERIOD);
+  return true;
 }
 
 //! Moves the next tick @p ticks periods past the last one, for a tickless
