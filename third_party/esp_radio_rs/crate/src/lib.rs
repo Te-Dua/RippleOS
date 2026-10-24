@@ -92,6 +92,10 @@ fn panic(info: &PanicInfo) -> ! {
 
 static mut CONNECTOR: Option<BleConnector<'static>> = None;
 
+/// Set once esp_hal::init() has run: it calibrates the clocks and programs
+/// the PMU's sleep parameters, and a light sleep before that never wakes.
+static HAL_READY: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// Bring the BLE controller up. Returns 0 on success.
 #[unsafe(no_mangle)]
 pub extern "C" fn pebble_ble_rs_init() -> i32 {
@@ -100,6 +104,7 @@ pub extern "C" fn pebble_ble_rs_init() -> i32 {
     // back from hardware. So init() has to run; it asks for the 160 MHz
     // PebbleOS is already using.
     let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(esp_hal::clock::CpuClock::max()));
+    HAL_READY.store(true, core::sync::atomic::Ordering::Release);
     match BleConnector::new(p.BT, Default::default()) {
         Ok(c) => {
             unsafe { CONNECTOR = Some(c) };
@@ -159,4 +164,24 @@ pub extern "C" fn pebble_ble_rs_hci_read(buf: *mut u8, len: usize) -> usize {
         }
         None => 0,
     }
+}
+
+/// Light-sleeps for at most `max_us`, or until another enabled wakeup source
+/// ends it. The caller arms any GPIO or Bluetooth source in the PMU wakeup
+/// mask itself. Returns the PMU wakeup-source bits that ended the sleep, or 0
+/// if the hardware rejected it or esp-hal is not initialised yet.
+#[unsafe(no_mangle)]
+pub extern "C" fn pebble_light_sleep(max_us: u64) -> u32 {
+    if !HAL_READY.load(core::sync::atomic::Ordering::Acquire) {
+        return 0;
+    }
+    use esp_hal::rtc_cntl::sleep::{LowPower, RtcSleepConfig};
+    use esp_hal::time::{Duration, Instant};
+
+    let mut lp = LowPower::new(unsafe { esp_hal::peripherals::LPWR::steal() });
+    lp.set_wakeup_deadline(Instant::now() + Duration::from_micros(max_us));
+    lp.sleep_light(RtcSleepConfig::default());
+    esp_hal::rtc_cntl::wakeup_cause()
+        .iter()
+        .fold(0u32, |bits, source| bits | (1u32 << source as u32))
 }
