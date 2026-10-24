@@ -408,6 +408,15 @@ void battery_set_fast_charge(bool fast_charge_enabled) {
   (void)prv_update_reg(AXP2101_ICC_CFG, AXP2101_ICC_MASK, prv_icc_code(ma));
 }
 
+bool axp2101_read_vbus_good(bool *good) {
+  uint8_t s1;
+  if (!prv_read_reg(AXP2101_STATUS1, &s1)) {
+    return false;
+  }
+  *good = (s1 & AXP2101_STATUS1_VBUS_GOOD) != 0;
+  return true;
+}
+
 bool axp2101_pwrkey_init(void) {
   /* Drop edges latched before boot, then start latching. */
   return prv_write_reg(AXP2101_INTSTS2, AXP2101_PWRKEY_EDGES) &&

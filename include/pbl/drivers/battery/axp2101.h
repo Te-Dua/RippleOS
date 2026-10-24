@@ -55,3 +55,6 @@ bool axp2101_pwrkey_init(void);
 
 /* Return the PWRON edges latched since the last call, and clear them. */
 uint8_t axp2101_pwrkey_take_edges(void);
+
+//! Reads the PMU's VBUS-good bit. Returns false if the read failed.
+bool axp2101_read_vbus_good(bool *good);
