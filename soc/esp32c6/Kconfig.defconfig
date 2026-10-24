@@ -52,6 +52,25 @@ config SYSTEM_RESOURCES_MAX_SIZE
     int
     default 2097152
 
+config ESP32C6_LIGHT_SLEEP
+    bool "Light-sleep in idle gaps while running on battery"
+    depends on SOC_ESP32C6
+    help
+      Idle gaps of 5 ms or more stop the PLL and the CPU through the PMU's
+      light sleep, via esp-hal, instead of a tickless wfi. The low-power
+      timer, touch INT and BOOT end the sleep.
+
+      Only while VBUS is absent: a light sleep takes the USB Serial/JTAG
+      console and the debugger away. Bluetooth has to be off for now, since
+      its controller cannot yet say when it next needs the radio.
+
+config ESP32C6_LIGHT_SLEEP_ON_USB
+    bool "Light-sleep on USB power too (testing)"
+    depends on ESP32C6_LIGHT_SLEEP
+    help
+      Ignore VBUS, so light sleep can be tried with the board on USB. The
+      console and JTAG come and go with it.
+
 config ESP32C6_IRAM_SIZE
     int "IRAM carved out of SRAM for code that must not be fetched over flash"
     depends on SOC_ESP32C6

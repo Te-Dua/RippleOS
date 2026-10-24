@@ -42,6 +42,7 @@
 #include <pbl/util/size.h>
 
 #include "esp32c6_regs.h"
+#include "esp32c6_sleep.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -625,10 +626,14 @@ void co5300_set_brightness(uint8_t brightness) {
       prv_cmd(DCS_DISPOFF, NULL, 0);
       prv_cmd(DCS_SLPIN, NULL, 0);
       s_panel_asleep = true;
+      /* Frames come over DMA with an interrupt at the end, so light sleep
+       * waits until there is nothing on screen to update. */
+      esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, false);
     }
     return;
   }
   if (s_panel_asleep) {
+    esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, true);
     s_panel_asleep = false;
     prv_panel_wake(brightness);
     return;
@@ -676,6 +681,7 @@ void display_init(void) {
   }
 
   s_initialized = true;
+  esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, true);
   display_clear();
 }
 

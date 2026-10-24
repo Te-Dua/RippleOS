@@ -14,6 +14,7 @@
  */
 
 #include <pbl/drivers/i2c/esp32c6.h>
+#include "esp32c6_sleep.h"
 #include <pbl/util/misc.h>
 
 #include "system/passert.h"
@@ -329,11 +330,14 @@ static int prv_init(const struct pbl_i2c_bus *bus) {
 static void prv_enable(const struct pbl_i2c_bus *bus) {
   (void)bus;
   PCR_I2C0_CONF |= PCR_CLK_EN;
+  /* The transfer completes on an interrupt, which cannot end a light sleep. */
+  esp32c6_sleep_inhibit(Esp32c6SleepInhibitI2c, true);
 }
 
 static void prv_disable(const struct pbl_i2c_bus *bus) {
   (void)bus;
-  /* Keep clock on — no deep sleep management on ESP32-C6 yet */
+  /* The clock stays on; only the sleep inhibit is released. */
+  esp32c6_sleep_inhibit(Esp32c6SleepInhibitI2c, false);
 }
 
 static bool prv_is_busy(const struct pbl_i2c_bus *bus) {

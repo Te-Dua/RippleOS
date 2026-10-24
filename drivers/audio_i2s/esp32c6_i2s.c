@@ -16,6 +16,7 @@
  * enough to ride out the jitter.
  */
 
+#include "esp32c6_sleep.h"
 #include <pbl/drivers/audio_i2s/esp32c6_i2s.h>
 
 #include "board/board.h"
@@ -606,6 +607,8 @@ static void prv_timer_cb(void *data) {
 /* ── Public API ───────────────────────────────────────────────────── */
 
 static bool prv_bring_up(void) {
+  /* I2S runs on DMA interrupts, which cannot end a light sleep. */
+  esp32c6_sleep_inhibit(Esp32c6SleepInhibitAudio, true);
   prv_pin_out(PIN_MCLK, SIG_I2S_MCLK_OUT);
   prv_pin_out(PIN_BCLK, SIG_I2SO_BCK_OUT);
   prv_pin_out(PIN_WS, SIG_I2SO_WS_OUT);
@@ -635,6 +638,7 @@ static bool prv_bring_up(void) {
 }
 
 static void prv_tear_down(void) {
+  esp32c6_sleep_inhibit(Esp32c6SleepInhibitAudio, false);
   s_running = false;
   prv_i2s_run(false);
   prv_dma_stop();

@@ -7,6 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "esp32c6_sleep.h"
 #include "kernel/util/idle.h"
 #include "pbl/drivers/mcu_reboot_reason.h"
 #include "pbl/kernel/idle.h"
@@ -60,6 +61,65 @@ void pbl_riscv_soc_tick_start(void) { esp32c6_tick_start(); }
 // The tick is ours, not a generic one the kernel can set up.
 bool pbl_soc_tick_enable(void) { return false; }
 
+#ifdef CONFIG_ESP32C6_LIGHT_SLEEP
+uint32_t pebble_light_sleep(uint64_t max_us);
+bool esp32c6_light_sleep_allowed(void);
+
+//! Shortest gap worth a light sleep: entry and exit cost about 1 ms.
+#define LIGHT_SLEEP_MIN_TICKS 5u
+
+#define GPIO_PIN_REG(n) (*(volatile uint32_t *)(0x60091074u + (n) * 4u))
+#define GPIO_PIN_INT_TYPE_MASK (0x7u << 7)
+#define GPIO_PIN_INT_TYPE_LOW_LEVEL (4u << 7)
+#define GPIO_PIN_WAKEUP_ENABLE (1u << 10)
+#define GPIO_PIN_INT_ENA_MASK (0x1Fu << 13)
+#define PMU_SLP_WAKEUP_CNTL2 (*(volatile uint32_t *)(0x600B0000u + 0x128u))
+#define PMU_WAKEUP_GPIO (1u << 2)
+
+//! The pins that end a light sleep: touch INT and BOOT, both active low.
+static const uint8_t s_wake_pins[] = {15, 9};
+static uint32_t s_wake_pin_saved[sizeof(s_wake_pins)];
+
+//! Diagnostics, read over JTAG.
+volatile uint32_t g_esp32c6_light_sleeps;
+volatile uint32_t g_esp32c6_light_sleep_rejects;
+
+//! The GPIO wake path is level-triggered, so a pin that listens on an edge
+//! listens on its low level for the sleep. Pins whose interrupt is masked
+//! stay out of it.
+static void prv_wake_pins_arm(void) {
+  for (unsigned i = 0; i < sizeof(s_wake_pins); i++) {
+    const uint32_t reg = GPIO_PIN_REG(s_wake_pins[i]);
+    s_wake_pin_saved[i] = reg;
+    if (reg & GPIO_PIN_INT_ENA_MASK) {
+      GPIO_PIN_REG(s_wake_pins[i]) =
+          (reg & ~GPIO_PIN_INT_TYPE_MASK) | GPIO_PIN_INT_TYPE_LOW_LEVEL | GPIO_PIN_WAKEUP_ENABLE;
+    }
+  }
+  PMU_SLP_WAKEUP_CNTL2 |= PMU_WAKEUP_GPIO;
+}
+
+static void prv_wake_pins_disarm(void) {
+  PMU_SLP_WAKEUP_CNTL2 &= ~PMU_WAKEUP_GPIO;
+  for (unsigned i = 0; i < sizeof(s_wake_pins); i++) {
+    GPIO_PIN_REG(s_wake_pins[i]) = s_wake_pin_saved[i];
+  }
+}
+#endif
+
+static volatile uint32_t s_sleep_inhibit;
+
+void esp32c6_sleep_inhibit(Esp32c6SleepInhibit source, bool inhibit) {
+  uint32_t mstatus;
+  __asm volatile("csrrci %0, mstatus, 8" : "=r"(mstatus)::"memory");
+  if (inhibit) {
+    s_sleep_inhibit |= source;
+  } else {
+    s_sleep_inhibit &= ~(uint32_t)source;
+  }
+  __asm volatile("csrs mstatus, %0" ::"r"(mstatus & 8u) : "memory");
+}
+
 //! Longest tickless sleep; a minute keeps the tick arithmetic far from
 //! overflow and costs nothing, since a wake with no timeout due just sleeps again.
 #define MAX_SLEEP_TICKS 60000u
@@ -76,8 +136,24 @@ void pbl_soc_idle(pbl_tick_t max_ticks) {
   }
   __asm volatile("csrci mstatus, 8" ::: "memory");
   if (pbl_idle_confirm()) {
-    esp32c6_tick_sleep(max_ticks);
-    __asm volatile("wfi");
+#ifdef CONFIG_ESP32C6_LIGHT_SLEEP
+    if (max_ticks >= LIGHT_SLEEP_MIN_TICKS && s_sleep_inhibit == 0 &&
+        esp32c6_light_sleep_allowed()) {
+      // The PLL stops and the SYSTIMER with it; esp-hal moves the counter on
+      // by the time slept, so the resume below counts those ticks as usual.
+      prv_wake_pins_arm();
+      if (pebble_light_sleep((uint64_t)max_ticks * 1000u) != 0) {
+        g_esp32c6_light_sleeps++;
+      } else {
+        g_esp32c6_light_sleep_rejects++;
+      }
+      prv_wake_pins_disarm();
+    } else
+#endif
+    {
+      esp32c6_tick_sleep(max_ticks);
+      __asm volatile("wfi");
+    }
     const uint32_t elapsed = esp32c6_tick_resume();
     if (elapsed != 0) {
       pbl_idle_slept(elapsed);

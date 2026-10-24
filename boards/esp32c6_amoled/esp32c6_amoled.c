@@ -20,6 +20,7 @@
 #include <pbl/drivers/ambient/posix.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/i2c/esp32c6.h>
+#include <pbl/drivers/battery/axp2101.h>
 #include <pbl/drivers/imu/posix.h>
 #include <pbl/logging/logging.h>
 #include "kernel/fault_handling.h"
@@ -288,6 +289,42 @@ static void prv_cpu_clock_up(void) {
  * Bring-up that has to happen after the scheduler and the launcher's own init
  * are running, called from launcher_main_loop().
  */
+#ifdef CONFIG_ESP32C6_LIGHT_SLEEP
+/* Assume USB until the PMU says otherwise: a light sleep with a host attached
+ * takes the console and the debugger away. */
+static volatile bool s_vbus_present = true;
+
+/* No light sleep for the first minute after boot. A firmware whose sleep
+ * never wakes would otherwise take USB away before it can be reflashed;
+ * with this, a power cycle is enough to get it back. */
+#define LIGHT_SLEEP_BOOT_GRACE_S 60
+static volatile bool s_boot_grace_over;
+
+static void prv_vbus_poll_cb(void *data) {
+  static uint32_t s_seconds;
+  if (++s_seconds >= LIGHT_SLEEP_BOOT_GRACE_S) {
+    s_boot_grace_over = true;
+  }
+  bool good;
+  if (axp2101_read_vbus_good(&good)) {
+    s_vbus_present = good;
+  }
+}
+
+/* Called from the idle thread with interrupts masked, so it only reads. */
+bool esp32c6_light_sleep_allowed(void) {
+  if (!s_boot_grace_over) {
+    return false;
+  }
+#ifndef CONFIG_ESP32C6_LIGHT_SLEEP_ON_USB
+  if (s_vbus_present) {
+    return false;
+  }
+#endif
+  return !bt_ctl_is_bluetooth_running();
+}
+#endif
+
 void board_launcher_post_init(void) {
   extern void esp32c6_tick_start(void);
   esp32c6_tick_start();
@@ -314,6 +351,13 @@ void board_launcher_post_init(void) {
     s_console_flush_timer = (RegularTimerInfo){ .cb = prv_console_flush_cb };
     regular_timer_add_seconds_callback(&s_console_flush_timer);
   }
+#ifdef CONFIG_ESP32C6_LIGHT_SLEEP
+  {
+    static RegularTimerInfo s_vbus_timer;
+    s_vbus_timer = (RegularTimerInfo){ .cb = prv_vbus_poll_cb };
+    regular_timer_add_seconds_callback(&s_vbus_timer);
+  }
+#endif
 
 #ifdef CONFIG_TOUCH
   extern void ft3168_set_tick_running(void);
