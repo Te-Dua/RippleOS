@@ -228,6 +228,8 @@ static uint64_t prv_systimer_now(void) {
   return ((uint64_t)hi << 32) | lo;
 }
 
+uint64_t esp32c6_systimer_now(void) { return prv_systimer_now(); }
+
 //! SYSTIMER count at which the kernel last counted a tick.
 static uint64_t s_tick_at;
 

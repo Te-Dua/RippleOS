@@ -17,6 +17,7 @@ void esp32c6_tick_start(void);
 bool esp32c6_tick_ack(void);
 void esp32c6_tick_sleep(uint32_t ticks);
 uint32_t esp32c6_tick_resume(void);
+uint64_t esp32c6_systimer_now(void);
 void esp32c6_gpio_isr(void);
 void esp32c6_i2c_isr(void);
 
@@ -84,6 +85,8 @@ static uint32_t s_wake_pin_saved[sizeof(s_wake_pins)];
 //! Diagnostics, read over JTAG.
 volatile uint32_t g_esp32c6_light_sleeps;
 volatile uint32_t g_esp32c6_light_sleep_rejects;
+//! SYSTIMER counts (16 MHz) spent in light sleep, to compare against uptime.
+volatile uint64_t g_esp32c6_light_sleep_time;
 
 //! The GPIO wake path is level-triggered, so a pin that listens on an edge
 //! listens on its low level for the sleep. Pins whose interrupt is masked
@@ -143,7 +146,9 @@ void pbl_soc_idle(pbl_tick_t max_ticks) {
       // The PLL stops and the SYSTIMER with it; esp-hal moves the counter on
       // by the time slept, so the resume below counts those ticks as usual.
       prv_wake_pins_arm();
+      const uint64_t before = esp32c6_systimer_now();
       if (pebble_light_sleep((uint64_t)max_ticks * 1000u) != 0) {
+        g_esp32c6_light_sleep_time += esp32c6_systimer_now() - before;
         g_esp32c6_light_sleeps++;
       } else {
         g_esp32c6_light_sleep_rejects++;
