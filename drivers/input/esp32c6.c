@@ -12,7 +12,8 @@
  * read is a transaction on the bus touch shares. With both up, BOOT's edge
  * interrupt restarts the fast poll, and PWR -- whose edges the PMU latches --
  * is read at a slow rate so the CPU is not woken 50 times a second for
- * nothing. Real down and up events let holds, long presses and repeats work,
+ * nothing; slower still with the screen dark, where each wake ends a light
+ * sleep and a press only has to light the screen. Real down and up events let holds, long presses and repeats work,
  * which touch's instant press-and-release cannot do.
  */
 
@@ -24,6 +25,7 @@
 #include <pbl/drivers/battery/axp2101.h>
 #include <pbl/drivers/gpio.h>
 #include "kernel/events.h"
+#include "pbl/services/light.h"
 #include "pbl/services/new_timer/new_timer.h"
 #include "system/passert.h"
 
@@ -32,6 +34,7 @@
 #define POLL_MS 20
 #define PWRKEY_POLL_TICKS 5
 #define IDLE_POLL_MS 100
+#define DARK_POLL_MS 500
 
 #define BOOT_BUTTON BUTTON_ID_SELECT
 #define PWR_BUTTON BUTTON_ID_BACK
@@ -42,6 +45,7 @@ static bool s_boot_last;
 static bool s_pwrkey_ok;
 static unsigned s_ticks;
 static bool s_fast;
+static uint32_t s_period_ms;
 
 static bool prv_boot_raw(void) {
   const ButtonConfig *cfg = &BOARD_CONFIG_BUTTON.buttons[BOOT_BUTTON];
@@ -69,14 +73,27 @@ static ExtiConfig prv_boot_exti(void) {
 
 static void prv_poll(void *unused);
 
+static void prv_set_period(uint32_t period_ms) {
+  if (period_ms != s_period_ms) {
+    s_period_ms = period_ms;
+    new_timer_start(s_poll_timer, period_ms, prv_poll, NULL, TIMER_START_FLAG_REPEATING);
+  }
+}
+
+static uint32_t prv_idle_period(void) {
+  return light_is_on() ? IDLE_POLL_MS : DARK_POLL_MS;
+}
+
 static void prv_set_fast(bool fast) {
   if (fast == s_fast) {
+    if (!fast) {
+      prv_set_period(prv_idle_period());
+    }
     return;
   }
   s_fast = fast;
   s_ticks = 0;
-  new_timer_start(s_poll_timer, fast ? POLL_MS : IDLE_POLL_MS, prv_poll, NULL,
-                  TIMER_START_FLAG_REPEATING);
+  prv_set_period(fast ? POLL_MS : prv_idle_period());
   if (!fast) {
     exti_enable(prv_boot_exti());
     /* A press between the last read and the enable raised no edge. */
