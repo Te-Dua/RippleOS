@@ -180,7 +180,12 @@ pub extern "C" fn pebble_light_sleep(max_us: u64) -> u32 {
 
     let mut lp = LowPower::new(unsafe { esp_hal::peripherals::LPWR::steal() });
     lp.set_wakeup_deadline(Instant::now() + Duration::from_micros(max_us));
-    lp.sleep_light(RtcSleepConfig::default());
+    let mut cfg = RtcSleepConfig::default();
+    // PebbleOS light-sleeps only with Bluetooth off, so the radio's power
+    // domain and its PLL need not stay up; keeping them costs about 1 mA.
+    #[cfg(feature = "esp32c6")]
+    cfg.pd_flags.set_pd_modem(true);
+    lp.sleep_light(cfg);
     esp_hal::rtc_cntl::wakeup_cause()
         .iter()
         .fold(0u32, |bits, source| bits | (1u32 << source as u32))
