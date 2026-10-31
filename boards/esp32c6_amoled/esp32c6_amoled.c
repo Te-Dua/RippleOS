@@ -311,8 +311,9 @@ static void prv_vbus_poll_cb(void *data) {
   }
 }
 
-/* Called from the idle thread with interrupts masked, so it only reads. */
-bool esp32c6_light_sleep_allowed(void) {
+/* Called from the idle thread with interrupts masked, so it only reads.
+ * *bt says the controller is asleep rather than off. */
+bool esp32c6_light_sleep_allowed(bool *bt) {
   if (!s_boot_grace_over) {
     return false;
   }
@@ -321,7 +322,16 @@ bool esp32c6_light_sleep_allowed(void) {
     return false;
   }
 #endif
-  return !bt_ctl_is_bluetooth_running();
+  *bt = bt_ctl_is_bluetooth_running();
+  if (!*bt) {
+    return true;
+  }
+#ifdef CONFIG_ESP32C6_LIGHT_SLEEP_BT
+  extern bool pebble_ble_controller_asleep(void);
+  return pebble_ble_controller_asleep();
+#else
+  return false;
+#endif
 }
 #endif
 

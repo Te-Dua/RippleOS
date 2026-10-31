@@ -64,8 +64,8 @@ void pbl_riscv_soc_tick_start(void) { esp32c6_tick_start(); }
 bool pbl_soc_tick_enable(void) { return false; }
 
 #ifdef CONFIG_ESP32C6_LIGHT_SLEEP
-uint32_t pebble_light_sleep(uint64_t max_us);
-bool esp32c6_light_sleep_allowed(void);
+uint32_t pebble_light_sleep(uint64_t max_us, bool bt);
+bool esp32c6_light_sleep_allowed(bool *bt);
 
 //! Shortest gap worth a light sleep: entry and exit cost about 1 ms.
 #define LIGHT_SLEEP_MIN_TICKS 5u
@@ -77,6 +77,7 @@ bool esp32c6_light_sleep_allowed(void);
 #define GPIO_PIN_INT_ENA_MASK (0x1Fu << 13)
 #define PMU_SLP_WAKEUP_CNTL2 (*(volatile uint32_t *)(0x600B0000u + 0x128u))
 #define PMU_WAKEUP_GPIO (1u << 2)
+#define PMU_WAKEUP_BT (1u << 10)
 
 //! The pins that end a light sleep: touch INT and BOOT, both active low.
 static const uint8_t s_wake_pins[] = {15, 9};
@@ -87,6 +88,10 @@ volatile uint32_t g_esp32c6_light_sleeps;
 volatile uint32_t g_esp32c6_light_sleep_rejects;
 //! SYSTIMER counts (16 MHz) spent in light sleep, to compare against uptime.
 volatile uint64_t g_esp32c6_light_sleep_time;
+//! The light sleeps taken with the BLE controller asleep, and those of them
+//! its sleep timer ended.
+volatile uint32_t g_esp32c6_light_sleeps_bt;
+volatile uint32_t g_esp32c6_light_sleep_bt_wakes;
 
 //! The GPIO wake path is level-triggered, so a pin that listens on an edge
 //! listens on its low level for the sleep. Pins whose interrupt is masked
@@ -141,15 +146,23 @@ void pbl_soc_idle(pbl_tick_t max_ticks) {
   __asm volatile("csrci mstatus, 8" ::: "memory");
   if (pbl_idle_confirm()) {
 #ifdef CONFIG_ESP32C6_LIGHT_SLEEP
+    bool bt = false;
     if (max_ticks >= LIGHT_SLEEP_MIN_TICKS && s_sleep_inhibit == 0 &&
-        esp32c6_light_sleep_allowed()) {
+        esp32c6_light_sleep_allowed(&bt)) {
       // The PLL stops and the SYSTIMER with it; esp-hal moves the counter on
       // by the time slept, so the resume below counts those ticks as usual.
       prv_wake_pins_arm();
       const uint64_t before = esp32c6_systimer_now();
-      if (pebble_light_sleep((uint64_t)max_ticks * 1000u) != 0) {
+      const uint32_t cause = pebble_light_sleep((uint64_t)max_ticks * 1000u, bt);
+      if (cause != 0) {
         g_esp32c6_light_sleep_time += esp32c6_systimer_now() - before;
         g_esp32c6_light_sleeps++;
+        if (bt) {
+          g_esp32c6_light_sleeps_bt++;
+          if (cause & PMU_WAKEUP_BT) {
+            g_esp32c6_light_sleep_bt_wakes++;
+          }
+        }
       } else {
         g_esp32c6_light_sleep_rejects++;
       }

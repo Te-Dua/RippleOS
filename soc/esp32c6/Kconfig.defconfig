@@ -61,8 +61,7 @@ config ESP32C6_LIGHT_SLEEP
       timer, touch INT and BOOT end the sleep.
 
       Only while VBUS is absent: a light sleep takes the USB Serial/JTAG
-      console and the debugger away. Bluetooth has to be off for now, since
-      its controller cannot yet say when it next needs the radio.
+      console and the debugger away.
 
 config ESP32C6_LIGHT_SLEEP_ON_USB
     bool "Light-sleep on USB power too (testing)"
@@ -70,6 +69,14 @@ config ESP32C6_LIGHT_SLEEP_ON_USB
     help
       Ignore VBUS, so light sleep can be tried with the board on USB. The
       console and JTAG come and go with it.
+
+config ESP32C6_LIGHT_SLEEP_BT
+    bool "Light-sleep with Bluetooth on, between radio events"
+    depends on ESP32C6_LIGHT_SLEEP
+    help
+      Lets the BLE controller tell when it next needs the radio, and
+      light-sleeps until then with the main XTAL and the modem domain kept
+      up for its sleep timer. Without it, light sleep needs Bluetooth off.
 
 config ESP32C6_IRAM_SIZE
     int "IRAM carved out of SRAM for code that must not be fetched over flash"
