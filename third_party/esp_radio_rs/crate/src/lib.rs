@@ -188,7 +188,17 @@ fn store_sleep_period(st: u64, lp: u64) {
     const CAL_FRACT: u32 = 19;
     let period = ((st << CAL_FRACT) / SYSTIMER_TICKS_PER_US) / lp;
     unsafe { LP_AON_STORE1.write_volatile((period * 1_000_000 / (1_000_000 + RC_SLOW_SLEEP_PPM)) as u32) };
+    if BLE_SLEEP_CLK_RC_SLOW {
+        // The BLE sleep timer counts RC_SLOW / 5 while asleep.
+        let hz = lp * 1_000_000 * SYSTIMER_TICKS_PER_US / st * (1_000_000 + RC_SLOW_SLEEP_PPM) / 1_000_000 / 5;
+        esp_radio::ble::BLE_RC_SLOW_LPCLK_HZ.store(hz as u32, core::sync::atomic::Ordering::Relaxed);
+    }
 }
+
+/// Clock the BLE sleep timer from RC_SLOW rather than the main XTAL, so the
+/// XTAL can stop in a light sleep with Bluetooth on.
+#[cfg(feature = "esp32c6")]
+const BLE_SLEEP_CLK_RC_SLOW: bool = true;
 
 /// RC_SLOW drifts by tenths of a percent with temperature, so the period is
 /// re-measured from the awake spans between light sleeps, where the SYSTIMER
@@ -310,7 +320,8 @@ pub extern "C" fn pebble_light_sleep(max_us: u64, bt: bool) -> u32 {
     #[cfg(feature = "esp32c6")]
     {
         cfg.pd_flags.set_pd_modem(!bt);
-        cfg.keep_xtal = bt;
+        // The BLE sleep timer runs from RC_SLOW, so the XTAL can stop.
+        cfg.keep_xtal = bt && !BLE_SLEEP_CLK_RC_SLOW;
         // About 0.85 V rather than the active 1.1 V: only the BLE sleep
         // timer is clocked, and it keeps time there.
         cfg.xtal_hp_dbias = Some(12);
