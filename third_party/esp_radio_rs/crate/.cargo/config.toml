@@ -4,3 +4,9 @@
 # for the wrong instruction set.
 [unstable]
 build-std = ["core", "alloc"]
+
+[env]
+# esp-hal watches __stack_chk_guard as if it sat at the end of its own main
+# stack. Under PebbleOS it is a plain .bss word next to unrelated data, and
+# the watchpoint fires on unrelated stores once a debugger has attached.
+ESP_HAL_CONFIG_STACK_GUARD_MONITORING = "false"
