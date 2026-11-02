@@ -104,6 +104,8 @@ pub extern "C" fn pebble_ble_rs_init() -> i32 {
     // back from hardware. So init() has to run; it asks for the 160 MHz
     // PebbleOS is already using.
     let p = esp_hal::init(esp_hal::Config::default().with_cpu_clock(esp_hal::clock::CpuClock::max()));
+    #[cfg(feature = "esp32c6")]
+    trim_rc_slow_for_sleep();
     HAL_READY.store(true, core::sync::atomic::Ordering::Release);
     match BleConnector::new(p.BT, Default::default()) {
         Ok(c) => {
@@ -111,6 +113,111 @@ pub extern "C" fn pebble_ble_rs_init() -> i32 {
             0
         }
         Err(_) => -1,
+    }
+}
+
+/// How much faster RC_SLOW runs in light sleep than in the awake spans
+/// around it, in ppm. Measured against the host clock on battery, with
+/// Bluetooth on.
+#[cfg(feature = "esp32c6")]
+const RC_SLOW_SLEEP_PPM: u64 = 550;
+
+/// SYSTIMER counts per microsecond: it runs from the XTAL at 16 MHz.
+#[cfg(feature = "esp32c6")]
+const SYSTIMER_TICKS_PER_US: u64 = 16;
+
+#[cfg(feature = "esp32c6")]
+fn systimer_now() -> u64 {
+    const UNIT0_OP: *mut u32 = 0x6000_A004 as *mut u32;
+    const UNIT0_VALUE_HI: *const u32 = 0x6000_A040 as *const u32;
+    const UNIT0_VALUE_LO: *const u32 = 0x6000_A044 as *const u32;
+    unsafe {
+        UNIT0_OP.write_volatile(1 << 30);
+        while UNIT0_OP.read_volatile() & (1 << 29) == 0 {}
+        ((UNIT0_VALUE_HI.read_volatile() as u64 & 0xF_FFFF) << 32) | UNIT0_VALUE_LO.read_volatile() as u64
+    }
+}
+
+#[cfg(feature = "esp32c6")]
+fn lp_timer_now() -> u64 {
+    const UPDATE: *mut u32 = 0x600B_0C10 as *mut u32;
+    const MAIN_BUF0_LOW: *const u32 = 0x600B_0C14 as *const u32;
+    const MAIN_BUF0_HIGH: *const u32 = 0x600B_0C18 as *const u32;
+    unsafe {
+        UPDATE.write_volatile(1 << 28);
+        ((MAIN_BUF0_HIGH.read_volatile() as u64 & 0xFFFF) << 32) | MAIN_BUF0_LOW.read_volatile() as u64
+    }
+}
+
+/// esp-hal times a light sleep with the RC_SLOW period it stored at init, and
+/// moves the SYSTIMER, the wall clock, on by that. Its calibration counts only
+/// 16 RC_SLOW cycles, which varies by 0.25% from boot to boot, and RC_SLOW
+/// runs faster in sleep. Nothing else reads the period, so measure it against
+/// the SYSTIMER over 200 ms and store the rate RC_SLOW runs at in sleep.
+#[cfg(feature = "esp32c6")]
+fn trim_rc_slow_for_sleep() {
+    const MEASURE_US: u64 = 200_000;
+
+    // Sample both on an RC_SLOW edge, so neither count is short by up to a
+    // tick, and without an interrupt between the two reads.
+    let on_edge = || {
+        let mstatus: u32;
+        unsafe { core::arch::asm!("csrrci {0}, mstatus, 8", out(reg) mstatus) };
+        let edge = lp_timer_now();
+        let sample = loop {
+            let lp = lp_timer_now();
+            if lp != edge {
+                break (lp, systimer_now());
+            }
+        };
+        unsafe { core::arch::asm!("csrs mstatus, {0}", in(reg) mstatus & 8) };
+        sample
+    };
+    let (lp0, st0) = on_edge();
+    while systimer_now() - st0 < MEASURE_US * SYSTIMER_TICKS_PER_US {}
+    let (lp1, st1) = on_edge();
+
+    store_sleep_period(st1 - st0, lp1 - lp0);
+}
+
+/// Stores the RC_SLOW period esp-hal times light sleeps with, from a span of
+/// `st` SYSTIMER ticks that counted `lp` RC_SLOW ticks awake.
+#[cfg(feature = "esp32c6")]
+fn store_sleep_period(st: u64, lp: u64) {
+    const LP_AON_STORE1: *mut u32 = 0x600B_1004 as *mut u32;
+    const CAL_FRACT: u32 = 19;
+    let period = ((st << CAL_FRACT) / SYSTIMER_TICKS_PER_US) / lp;
+    unsafe { LP_AON_STORE1.write_volatile((period * 1_000_000 / (1_000_000 + RC_SLOW_SLEEP_PPM)) as u32) };
+}
+
+/// RC_SLOW drifts by tenths of a percent with temperature, so the period is
+/// re-measured from the awake spans between light sleeps, where the SYSTIMER
+/// runs from the XTAL: (RC_SLOW, SYSTIMER) at the last wake, and the sums.
+#[cfg(feature = "esp32c6")]
+static mut RC_SLOW_TRACK: (u64, u64, u64, u64) = (0, 0, 0, 0);
+
+/// Awake SYSTIMER ticks to sum before each update: ten seconds, a few minutes
+/// of light sleep. One second varied by 0.25% from update to update.
+#[cfg(feature = "esp32c6")]
+const RC_SLOW_TRACK_TICKS: u64 = 10_000_000 * SYSTIMER_TICKS_PER_US;
+
+/// Called with interrupts masked, just before a light sleep and just after.
+#[cfg(feature = "esp32c6")]
+fn rc_slow_track(entering: bool) {
+    let (lp, st) = (lp_timer_now(), systimer_now());
+    let t = unsafe { &mut *core::ptr::addr_of_mut!(RC_SLOW_TRACK) };
+    if !entering {
+        (t.0, t.1) = (lp, st);
+        return;
+    }
+    if t.1 == 0 {
+        return;
+    }
+    t.2 += lp - t.0;
+    t.3 += st - t.1;
+    if t.3 >= RC_SLOW_TRACK_TICKS {
+        store_sleep_period(t.3, t.2);
+        (t.2, t.3) = (0, 0);
     }
 }
 
@@ -219,7 +326,11 @@ pub extern "C" fn pebble_light_sleep(max_us: u64, bt: bool) -> u32 {
         esp_radio::ble::ble_sleep_clock_apply();
         unsafe { PMU_SLP_WAKEUP_CNTL2.write_volatile(PMU_SLP_WAKEUP_CNTL2.read_volatile() | PMU_WAKEUP_BT) };
     }
+    #[cfg(feature = "esp32c6")]
+    rc_slow_track(true);
     lp.sleep_light(cfg);
+    #[cfg(feature = "esp32c6")]
+    rc_slow_track(false);
     #[cfg(feature = "esp32c6")]
     if bt {
         unsafe { PMU_SLP_WAKEUP_CNTL2.write_volatile(PMU_SLP_WAKEUP_CNTL2.read_volatile() & !PMU_WAKEUP_BT) };
