@@ -320,8 +320,10 @@ pub extern "C" fn pebble_light_sleep(max_us: u64, bt: bool) -> u32 {
     #[cfg(feature = "esp32c6")]
     {
         cfg.pd_flags.set_pd_modem(!bt);
-        // The BLE sleep timer runs from RC_SLOW, so the XTAL can stop.
+        // The BLE sleep timer runs from RC_SLOW, so the XTAL can stop, and
+        // the radio's PLL with it.
         cfg.keep_xtal = bt && !BLE_SLEEP_CLK_RC_SLOW;
+        cfg.stop_bbpll = !cfg.keep_xtal;
         // About 0.85 V rather than the active 1.1 V: only the BLE sleep
         // timer is clocked, and it keeps time there.
         cfg.xtal_hp_dbias = Some(12);
