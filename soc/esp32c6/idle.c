@@ -72,15 +72,18 @@ bool esp32c6_light_sleep_allowed(bool *bt);
 
 #define GPIO_PIN_REG(n) (*(volatile uint32_t *)(0x60091074u + (n) * 4u))
 #define GPIO_PIN_INT_TYPE_MASK (0x7u << 7)
+#define GPIO_PIN_INT_TYPE_RISING (1u << 7)
 #define GPIO_PIN_INT_TYPE_LOW_LEVEL (4u << 7)
+#define GPIO_PIN_INT_TYPE_HIGH_LEVEL (5u << 7)
 #define GPIO_PIN_WAKEUP_ENABLE (1u << 10)
 #define GPIO_PIN_INT_ENA_MASK (0x1Fu << 13)
 #define PMU_SLP_WAKEUP_CNTL2 (*(volatile uint32_t *)(0x600B0000u + 0x128u))
 #define PMU_WAKEUP_GPIO (1u << 2)
 #define PMU_WAKEUP_BT (1u << 10)
 
-//! The pins that end a light sleep: touch INT and BOOT, both active low.
-static const uint8_t s_wake_pins[] = {15, 9};
+//! The pins that end a light sleep: touch INT and BOOT, active low, and PWR,
+//! active high.
+static const uint8_t s_wake_pins[] = {15, 9, 18};
 static uint32_t s_wake_pin_saved[sizeof(s_wake_pins)];
 
 //! Diagnostics, read over JTAG.
@@ -94,15 +97,18 @@ volatile uint32_t g_esp32c6_light_sleeps_bt;
 volatile uint32_t g_esp32c6_light_sleep_bt_wakes;
 
 //! The GPIO wake path is level-triggered, so a pin that listens on an edge
-//! listens on its low level for the sleep. Pins whose interrupt is masked
-//! stay out of it.
+//! listens on the level that edge leads to for the sleep. Pins whose
+//! interrupt is masked stay out of it.
 static void prv_wake_pins_arm(void) {
   for (unsigned i = 0; i < sizeof(s_wake_pins); i++) {
     const uint32_t reg = GPIO_PIN_REG(s_wake_pins[i]);
     s_wake_pin_saved[i] = reg;
     if (reg & GPIO_PIN_INT_ENA_MASK) {
+      const uint32_t level = (reg & GPIO_PIN_INT_TYPE_MASK) == GPIO_PIN_INT_TYPE_RISING
+                                 ? GPIO_PIN_INT_TYPE_HIGH_LEVEL
+                                 : GPIO_PIN_INT_TYPE_LOW_LEVEL;
       GPIO_PIN_REG(s_wake_pins[i]) =
-          (reg & ~GPIO_PIN_INT_TYPE_MASK) | GPIO_PIN_INT_TYPE_LOW_LEVEL | GPIO_PIN_WAKEUP_ENABLE;
+          (reg & ~GPIO_PIN_INT_TYPE_MASK) | level | GPIO_PIN_WAKEUP_ENABLE;
     }
   }
   PMU_SLP_WAKEUP_CNTL2 |= PMU_WAKEUP_GPIO;
