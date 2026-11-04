@@ -96,11 +96,14 @@ const BoardConfig BOARD_CONFIG = {
 
 /*
  * BOOT is GPIO9, as in Waveshare's own firmware for this board; it is Select.
- * PWR goes to the AXP2101's PWRON input, not a GPIO, and is Back; see
- * drivers/esp32c6/button.c. Up and Down come from touch only.
+ * PWR is Back: it goes to the AXP2101's PWRON input, and through a transistor
+ * (T1) to GPIO18, which reads high while it is down. The schematic's 10K
+ * pull-up on GPIO18 is not fitted, so the pin's own pull-up stands in. Up and
+ * Down come from touch only.
  */
 const BoardConfigButton BOARD_CONFIG_BUTTON = {
   .buttons = {
+    [BUTTON_ID_BACK] = {"Back", nullptr, 18, GPIO_PuPd_UP, true, PBL_INPUT_KEY_BACK},
     [BUTTON_ID_SELECT] = {"Select", nullptr, 9, GPIO_PuPd_UP, false, PBL_INPUT_KEY_SELECT},
   },
   .timer = nullptr,
