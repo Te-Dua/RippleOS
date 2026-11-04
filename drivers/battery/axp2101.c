@@ -115,11 +115,6 @@
  * battery model is programmed, so treat the reading as approximate. */
 #define AXP2101_BAT_PERCENT         0xA4
 
-/* PWRON key edges: interrupt enable 2 and its write-1-to-clear status. The
- * edges latch only while enabled; the IRQ pin itself is not read. */
-#define AXP2101_INTEN2           0x41
-#define AXP2101_INTSTS2          0x49
-
 /*
  * The panel and the radio are both fed from this PMU, so a slow charge leaves
  * the watch losing ground while it is plugged in. This board's pack is
@@ -420,21 +415,3 @@ bool axp2101_read_vbus_good(bool *good) {
   return true;
 }
 
-bool axp2101_pwrkey_init(void) {
-  /* Drop edges latched before boot, then start latching. */
-  return prv_write_reg(AXP2101_INTSTS2, AXP2101_PWRKEY_EDGES) &&
-         prv_update_reg(AXP2101_INTEN2, AXP2101_PWRKEY_EDGES, AXP2101_PWRKEY_EDGES);
-}
-
-uint8_t axp2101_pwrkey_take_edges(void) {
-  uint8_t sts = 0;
-  if (!prv_read_reg(AXP2101_INTSTS2, &sts)) {
-    return 0;
-  }
-  sts &= AXP2101_PWRKEY_EDGES;
-  if (sts != 0) {
-    /* Clear only what was seen, so an edge landing in between is kept. */
-    (void)prv_write_reg(AXP2101_INTSTS2, sts);
-  }
-  return sts;
-}

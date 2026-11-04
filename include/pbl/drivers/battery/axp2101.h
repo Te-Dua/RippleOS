@@ -44,17 +44,5 @@ extern volatile AXP2101Probe g_axp2101_probe;
  */
 void axp2101_enable_panel_rails(void);
 
-/* PWRON key edges in IRQ status 2. PWRON is active low, so the falling edge
- * is the press. */
-#define AXP2101_PWRKEY_RELEASED (1u << 0)
-#define AXP2101_PWRKEY_PRESSED  (1u << 1)
-#define AXP2101_PWRKEY_EDGES    (AXP2101_PWRKEY_RELEASED | AXP2101_PWRKEY_PRESSED)
-
-/* Clear stale PWRON edges and start latching new ones. */
-bool axp2101_pwrkey_init(void);
-
-/* Return the PWRON edges latched since the last call, and clear them. */
-uint8_t axp2101_pwrkey_take_edges(void);
-
 //! Reads the PMU's VBUS-good bit. Returns false if the read failed.
 bool axp2101_read_vbus_good(bool *good);
