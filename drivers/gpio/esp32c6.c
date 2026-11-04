@@ -37,8 +37,8 @@
 #define IO_MUX_MCU_SEL_MASK (0x7u << IO_MUX_MCU_SEL_S)
 #define IO_MUX_MCU_SEL_GPIO (1u << IO_MUX_MCU_SEL_S)  /* Function 1 = GPIO */
 #define IO_MUX_FUN_IE       (1u << 9)                  /* Input enable */
-#define IO_MUX_FUN_WPU      (1u << 7)                  /* Pull-up enable */
-#define IO_MUX_FUN_WPD      (1u << 6)                  /* Pull-down enable */
+#define IO_MUX_FUN_WPU      (1u << 8)                  /* Pull-up enable */
+#define IO_MUX_FUN_WPD      (1u << 7)                  /* Pull-down enable */
 
 void gpio_output_init(const OutputConfig *pin_config, GPIOOType_TypeDef otype) {
   uint8_t pin = pin_config->gpio_pin;
