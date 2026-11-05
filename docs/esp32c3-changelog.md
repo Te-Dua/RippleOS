@@ -6,6 +6,7 @@ version numbers look the way they do is in
 
 | Release | Branch | Tag | Date | Commit |
 | --- | --- | --- | --- | --- |
+| 2.6 | `release/2.6` | `v9.9.9-r2.6` | 2026-11-05 | `1d5f140c` |
 | 2.5 | `release/2.5` | `v9.9.9-r2.5` | 2026-10-18 | `c53fd104` |
 | 2.4 | `release/2.4` | `v9.9.9-r2.4` | 2026-10-15 | `19626c42` |
 | 2.3 | `release/2.3` | `v9.9.9-r2.3` | 2026-09-30 | `2a70b297` |
@@ -21,6 +22,67 @@ version numbers look the way they do is in
 | 1.2 | `release/1.2` | `v9.9.9-r1.2` | 2026-08-23 | `2c9201ab` |
 | 1.1 | `release/1.1` | `v9.9.9-r1.1` | 2026-08-23 | `3abbae21` |
 | 1.0 | `release/1.0` | `v9.9.9-r1.0` | 2026-08-22 | `b4eeee95` |
+
+---
+
+## 2.6 — 2026-11-05
+
+`release/2.6`, tagged `v9.9.9-r2.6`.
+
+Battery life on the ESP32-C6 watch. With Bluetooth connected the 200 mAh pack
+drained at about 7%/h before the Bluetooth sleep work; a build with all of it
+except the button change drained at about 2.1%/h over 33 hours (about 77% to
+9%, start figure approximate, normal use). The button change came after that
+run and its saving has not been measured.
+
+### ESP32-C6 power
+
+| commit | what |
+| --- | --- |
+| `d99efd21` | The HCI task waits for the controller instead of polling every millisecond. **Also runs on the C3** |
+| `c1d39603`, `dd07e38b`, `1411eec1` | Tickless idle, the CPU clock gated in `wfi`, and a tick counted only when a period has passed |
+| `360da774`, `99926040`, `4f39891b`, `b8452182`, `889a8cc7` | Light sleep in idle gaps, on battery only |
+| `74078ac8`, `22207903` | Light sleep with Bluetooth on, between radio events |
+| `bc519b4b` | The modem domain powers down in light sleep with Bluetooth off |
+| `1995b327` | The regulator drops to about 0.85 V in Bluetooth light sleep |
+| `524013e6`, `bad2cfee` | The BLE sleep timer runs from RC_SLOW, so the XTAL and BBPLL stop in Bluetooth light sleep. Fork commits `2a6a085`, `2df2f26` on `Te-Dua/esp-hal` |
+| `f847b8ea` | RC_SLOW is calibrated against the SYSTIMER and tracked for temperature drift, for the wall clock and the BLE timer |
+| `7fbf8678` | The CO5300 panel sleeps while its brightness is zero |
+| `9a443824` | AXP2101 rails nothing uses are switched off |
+| `e2d112a1`, `a1f916c2`, `6514c2fd`, `e646cf24`, `b3959e04` | **PWR is read from GPIO18 on an interrupt**, through the key's transistor, rather than polled from the PMU over I2C, so idle buttons no longer wake the watch |
+
+### Fixed
+
+| commit | what |
+| --- | --- |
+| `94985b83` | ESP32-C6: asking for a GPIO pull-up set the pull-down, because the IO_MUX bits were off by one |
+| `0492afc3` | esp-hal's stack guard watchpoint is off; it sat on an unrelated `.bss` word and fired once a debugger attached |
+| `1d5f140c` | ESP32-C3: the link failed with IRAM overflowed by 1244 bytes, because the C6's light-sleep entry was built for it too |
+
+### Other
+
+| commit | what |
+| --- | --- |
+| `190597c3` | One event per burst of weather database writes. **Also runs on the C3** |
+| `052769c9` | A Rust panic record names the file |
+
+### Checked on hardware
+
+C6: 9.4 hours on battery with a phone connected and no disconnects (before the
+button change); a 33-hour run on battery; PWR click and hold, BOOT click, and
+both waking a dark screen from light sleep.
+
+**C3: builds and links, not run on hardware.** `d99efd21` and `190597c3` change
+its behaviour and are untested there.
+
+### Known issues
+
+The link has dropped on supervision timeout with the BLE timer on RC_SLOW,
+cause not found: 10 times in about 10 minutes in one early battery run with the
+XTAL still on, and a few times in later runs, apparently while on USB. Runs after
+that on battery had none. Up to a third of Bluetooth wakes came one connection
+event apart with the BBPLL off, against a quarter with it on, which may be missed
+packets.
 
 ---
 
