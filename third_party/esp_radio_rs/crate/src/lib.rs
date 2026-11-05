@@ -300,10 +300,11 @@ pub extern "C" fn pebble_ble_controller_asleep() -> bool {
 /// Light-sleeps for at most `max_us`, or until another enabled wakeup source
 /// ends it. The caller arms any GPIO source in the PMU wakeup mask itself.
 /// With `bt` the BLE controller is asleep rather than off: its sleep timer
-/// runs from the main XTAL in the modem domain, so both stay up, and the
-/// timer is a wakeup source. Returns the PMU wakeup-source bits that ended
-/// the sleep, or 0 if the hardware rejected it or esp-hal is not initialised
-/// yet.
+/// sits in the modem domain, so that stays up, and the timer is a wakeup
+/// source. Returns the PMU wakeup-source bits that ended the sleep, or 0 if
+/// the hardware rejected it or esp-hal is not initialised yet. Only the C6
+/// light-sleeps; on the C3 this would put esp-hal's sleep code in IRAM.
+#[cfg(feature = "esp32c6")]
 #[unsafe(no_mangle)]
 pub extern "C" fn pebble_light_sleep(max_us: u64, bt: bool) -> u32 {
     if !HAL_READY.load(core::sync::atomic::Ordering::Acquire) {
@@ -317,47 +318,29 @@ pub extern "C" fn pebble_light_sleep(max_us: u64, bt: bool) -> u32 {
     let mut cfg = RtcSleepConfig::default();
     // With Bluetooth off nothing needs the radio's power domain or its PLL;
     // keeping them costs about 1 mA.
-    #[cfg(feature = "esp32c6")]
-    {
-        cfg.pd_flags.set_pd_modem(!bt);
-        // The BLE sleep timer runs from RC_SLOW, so the XTAL can stop, and
-        // the radio's PLL with it.
-        cfg.keep_xtal = bt && !BLE_SLEEP_CLK_RC_SLOW;
-        cfg.stop_bbpll = !cfg.keep_xtal;
-        // About 0.85 V rather than the active 1.1 V: only the BLE sleep
-        // timer is clocked, and it keeps time there.
-        cfg.xtal_hp_dbias = Some(12);
-    }
-    #[cfg(feature = "esp32c6")]
+    cfg.pd_flags.set_pd_modem(!bt);
+    // The BLE sleep timer runs from RC_SLOW, so the XTAL can stop, and the
+    // radio's PLL with it.
+    cfg.keep_xtal = bt && !BLE_SLEEP_CLK_RC_SLOW;
+    cfg.stop_bbpll = !cfg.keep_xtal;
+    // About 0.85 V rather than the active 1.1 V: only the BLE sleep timer is
+    // clocked, and it keeps time there.
+    cfg.xtal_hp_dbias = Some(12);
     const PMU_SLP_WAKEUP_CNTL2: *mut u32 = 0x600B_0128 as *mut u32;
-    #[cfg(feature = "esp32c6")]
     const PMU_WAKEUP_BT: u32 = 1 << 10;
-    #[cfg(feature = "esp32c6")]
     if bt {
         // A sleep with Bluetooth off powered the modem domain down, and the
         // timer's clock selection with it.
         esp_radio::ble::ble_sleep_clock_apply();
         unsafe { PMU_SLP_WAKEUP_CNTL2.write_volatile(PMU_SLP_WAKEUP_CNTL2.read_volatile() | PMU_WAKEUP_BT) };
     }
-    #[cfg(feature = "esp32c6")]
     rc_slow_track(true);
     lp.sleep_light(cfg);
-    #[cfg(feature = "esp32c6")]
     rc_slow_track(false);
-    #[cfg(feature = "esp32c6")]
     if bt {
         unsafe { PMU_SLP_WAKEUP_CNTL2.write_volatile(PMU_SLP_WAKEUP_CNTL2.read_volatile() & !PMU_WAKEUP_BT) };
     }
     // esp-hal's wakeup_cause() has no BLE source, so read the PMU's cause
     // bits directly.
-    #[cfg(feature = "esp32c6")]
-    {
-        unsafe { (0x600B_0140 as *const u32).read_volatile() }
-    }
-    #[cfg(not(feature = "esp32c6"))]
-    {
-        esp_hal::rtc_cntl::wakeup_cause()
-            .iter()
-            .fold(0u32, |bits, source| bits | (1u32 << source as u32))
-    }
+    unsafe { (0x600B_0140 as *const u32).read_volatile() }
 }
