@@ -38,7 +38,9 @@
 #include <pbl/logging/logging.h>
 #include "system/passert.h"
 #include <pbl/kernel/delay.h>
+#include <pbl/kernel/mutex.h>
 #include <pbl/kernel/sched.h>
+#include <pbl/services/compositor/compositor.h>
 #include <pbl/util/size.h>
 
 #include "esp32c6_regs.h"
@@ -259,6 +261,23 @@ typedef struct {
 static bool s_initialized;
 static bool s_panel_asleep;
 static bool s_spi2_failed;
+
+/* Frames, brightness changes and the wake sequence all go over SPI2, and they
+ * come from different tasks: the compositor's on KernelMain, the light
+ * service's fades on NewTimer. */
+static PBL_MUTEX_DEFINE(s_spi2_lock);
+
+static void prv_lock(void) {
+  if (pbl_kernel_is_running()) {
+    pbl_mutex_lock(&s_spi2_lock, PBL_FOREVER);
+  }
+}
+
+static void prv_unlock(void) {
+  if (pbl_kernel_is_running()) {
+    pbl_mutex_unlock(&s_spi2_lock);
+  }
+}
 
 static void prv_spi2_sync(void) {
   SPI2_CMD = SPI_CMD_UPDATE;
@@ -610,15 +629,33 @@ static void prv_panel_wake(uint8_t brightness) {
   prv_cmd(DCS_WRDISBV, &brightness, 1);
 }
 
+static void prv_stream_rows(NextRowCallback nrcb);
+
+static GBitmap s_wake_frame;
+static uint16_t s_wake_row;
+
+static bool prv_wake_frame_next_row(DisplayRow *row) {
+  if (s_wake_row >= PBL_DISPLAY_HEIGHT) {
+    return false;
+  }
+  row->address = s_wake_row;
+  row->data = (uint8_t *)s_wake_frame.addr + s_wake_row * s_wake_frame.row_size_bytes;
+  s_wake_row++;
+  return true;
+}
+
 /*
  * At brightness 0 an AMOLED is black but still scanning, so the panel sleeps
- * instead. Frame memory still accepts writes while it sleeps, so updates made
- * in the dark are on screen when it wakes.
+ * instead. Frames written while it sleeps do not survive the wake, so none are
+ * sent then, and the wake sends the compositor's current frame while the
+ * brightness is still zero. Otherwise it shows the frame from when it went
+ * dark until the next update, which on a watchface is up to a minute away.
  */
 void co5300_set_brightness(uint8_t brightness) {
   if (!s_initialized) {
     return;
   }
+  prv_lock();
   prv_spi2_ensure_clocked();
   if (brightness == 0) {
     prv_cmd(DCS_WRDISBV, &brightness, 1);
@@ -626,19 +663,22 @@ void co5300_set_brightness(uint8_t brightness) {
       prv_cmd(DCS_DISPOFF, NULL, 0);
       prv_cmd(DCS_SLPIN, NULL, 0);
       s_panel_asleep = true;
-      /* Frames come over DMA with an interrupt at the end, so light sleep
-       * waits until there is nothing on screen to update. */
+      /* Nothing is sent to a sleeping panel, so light sleep is free to run. */
       esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, false);
     }
+    prv_unlock();
     return;
   }
   if (s_panel_asleep) {
     esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, true);
     s_panel_asleep = false;
-    prv_panel_wake(brightness);
-    return;
+    prv_panel_wake(0);
+    s_wake_frame = compositor_get_framebuffer_as_bitmap();
+    s_wake_row = 0;
+    prv_stream_rows(prv_wake_frame_next_row);
   }
   prv_cmd(DCS_WRDISBV, &brightness, 1);
+  prv_unlock();
 }
 
 void display_init(void) {
@@ -692,6 +732,7 @@ void display_clear(void) {
   if (!s_initialized) {
     return;
   }
+  prv_lock();
   prv_spi2_ensure_clocked();
   prv_set_window(0, 0, PANEL_WIDTH - 1, PANEL_HEIGHT - 1);
 
@@ -705,6 +746,7 @@ void display_clear(void) {
     }
   }
   prv_pixels_end();
+  prv_unlock();
 }
 
 
@@ -712,20 +754,29 @@ void display_set_enabled(bool enabled) {
   if (!s_initialized) {
     return;
   }
+  prv_lock();
   prv_spi2_ensure_clocked();
   prv_cmd(enabled ? DCS_DISPON : DCS_DISPOFF, NULL, 0);
+  prv_unlock();
 }
 
 void display_set_rotated(bool rotated) { (void)rotated; }
 
 void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
-  if (!s_initialized) {
-    if (uccb) {
-      uccb();
+  if (s_initialized) {
+    prv_lock();
+    /* A sleeping panel drops the frame; the wake sends the current one. */
+    if (!s_panel_asleep) {
+      prv_stream_rows(nrcb);
     }
-    return;
+    prv_unlock();
   }
+  if (uccb) {
+    uccb();
+  }
+}
 
+static void prv_stream_rows(NextRowCallback nrcb) {
   prv_spi2_ensure_clocked();
 
   /* No intermediate framebuffer. The C3 driver's warning applies here with
@@ -779,10 +830,6 @@ void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
 
   if (stream_open) {
     prv_pixels_end();
-  }
-
-  if (uccb) {
-    uccb();
   }
 }
 
