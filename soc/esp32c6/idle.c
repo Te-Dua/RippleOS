@@ -146,11 +146,14 @@ void pbl_soc_idle(pbl_tick_t max_ticks) {
   // Tickless: the tick is moved out to the next timeout, so an idle watch is
   // not woken a thousand times a second. Any other interrupt ends the sleep
   // early, and the ticks that passed are counted on the way out.
-  if (max_ticks > MAX_SLEEP_TICKS) {
-    max_ticks = MAX_SLEEP_TICKS;
-  }
   __asm volatile("csrci mstatus, 8" ::: "memory");
   if (pbl_idle_confirm()) {
+    // Read under the mask: a thread that ran since the caller's read may have
+    // set a nearer timeout.
+    max_ticks = pbl_idle_ticks();
+    if (max_ticks > MAX_SLEEP_TICKS) {
+      max_ticks = MAX_SLEEP_TICKS;
+    }
 #ifdef CONFIG_ESP32C6_LIGHT_SLEEP
     bool bt = false;
     if (max_ticks >= LIGHT_SLEEP_MIN_TICKS && s_sleep_inhibit == 0 &&
