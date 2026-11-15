@@ -17,6 +17,9 @@
 #include <pbl/services/notifications/alerts_preferences_private.h>
 #include <pbl/services/speaker/speaker_service.h>
 #include <pbl/services/vibes/vibe_client.h>
+#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+#include <pbl/services/vibes/vibe_chime.h>
+#endif
 #include <pbl/services/vibes/vibe_intensity.h>
 #include <pbl/services/vibes/vibe_score.h>
 #include <pbl/services/vibes/vibe_score_info.h>
@@ -145,9 +148,27 @@ static void prv_draw_row_cb(SettingsCallbacks *context, GContext *ctx, const Lay
                        nullptr);
 }
 
+//! Vibe a score; with no motor, notification scores are heard instead.
+static void prv_preview_score(VibeClient client, VibeScore *score) {
+  vibe_score_do_vibe(score);
+#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+  if (client == VibeClient_Notifications) {
+    vibe_chime_play_score(score);
+  }
+#endif
+}
+
+static void prv_cancel_preview(void) {
+  vibes_cancel();
+#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+  vibe_chime_stop();
+#endif
+}
+
 static void prv_selection_changed_cb(SettingsCallbacks *context, uint16_t new_row,
                                      uint16_t old_row) {
-  vibes_cancel();
+  prv_cancel_preview();
+  VibeClient client;
   VibeScore *score;
   switch (new_row) {
 #ifdef CONFIG_SPEAKER
@@ -158,23 +179,28 @@ static void prv_selection_changed_cb(SettingsCallbacks *context, uint16_t new_ro
     }
 #endif
     case VibeSettingsRow_Notifications: {
-      score = vibe_client_get_score(VibeClient_Notifications);
+      client = VibeClient_Notifications;
+      score = vibe_client_get_score(client);
       break;
     }
     case VibeSettingsRow_PhoneCalls: {
-      score = vibe_client_get_score(VibeClient_PhoneCalls);
+      client = VibeClient_PhoneCalls;
+      score = vibe_client_get_score(client);
       break;
     }
     case VibeSettingsRow_Alarms: {
-      score = vibe_client_get_score(VibeClient_Alarms);
+      client = VibeClient_Alarms;
+      score = vibe_client_get_score(client);
       break;
     }
     case VibeSettingsRow_Hourly: {
-      score = vibe_client_get_score(VibeClient_Hourly);
+      client = VibeClient_Hourly;
+      score = vibe_client_get_score(client);
       break;
     }
     case VibeSettingsRow_OnDisconnect: {
-      score = vibe_client_get_score(VibeClient_OnDisconnect);
+      client = VibeClient_OnDisconnect;
+      score = vibe_client_get_score(client);
       break;
     }
     case VibeSettingsRow_System: {
@@ -190,7 +216,7 @@ static void prv_selection_changed_cb(SettingsCallbacks *context, uint16_t new_ro
     PBL_LOG_ERR("Null VibeScore!");
     return;
   }
-  vibe_score_do_vibe(score);
+  prv_preview_score(client, score);
   vibe_score_destroy(score);
 }
 
@@ -204,8 +230,8 @@ typedef struct VibeScoreMenuData {
   const char **names;
 } VibeScoreMenuData;
 
-static void prv_preview_score(VibeScoreId id) {
-  vibes_cancel();
+static void prv_preview_score_id(VibeClient client, VibeScoreId id) {
+  prv_cancel_preview();
   if (id == VibeScoreId_Disabled) {
     return;
   }
@@ -213,7 +239,7 @@ static void prv_preview_score(VibeScoreId id) {
   if (!score) {
     return;
   }
-  vibe_score_do_vibe(score);
+  prv_preview_score(client, score);
   vibe_score_destroy(score);
 }
 
@@ -221,7 +247,7 @@ static void prv_score_menu_selection_will_change(OptionMenu *option_menu, uint16
                                                  uint16_t old_row, void *context) {
   VibeScoreMenuData *data = settings_option_menu_get_context(context);
   if (new_row != old_row) {
-    prv_preview_score(data->ids[new_row]);
+    prv_preview_score_id(data->client, data->ids[new_row]);
   }
 }
 
@@ -230,7 +256,7 @@ static void prv_score_menu_select(OptionMenu *option_menu, int selection, void *
   data->committed = true;
   alerts_preferences_set_vibe_score_for_client(data->client, data->ids[selection]);
   settings_menu_mark_dirty(SettingsMenuItemVibrations);
-  prv_preview_score(data->ids[selection]);
+  prv_preview_score_id(data->client, data->ids[selection]);
   app_window_stack_remove(&option_menu->window, true /* animated */);
 }
 
@@ -238,7 +264,7 @@ static void prv_score_menu_unload(OptionMenu *option_menu, void *context) {
   VibeScoreMenuData *data = settings_option_menu_get_context(context);
   // Keep the confirmation vibe of a selection, stop a preview when backing out
   if (!data->committed) {
-    vibes_cancel();
+    prv_cancel_preview();
   }
   app_free(data->ids);
   app_free(data->names);
@@ -318,7 +344,7 @@ static void prv_intensity_menu_push(const char *title) {
 }
 
 static void prv_select_click_cb(SettingsCallbacks *context, uint16_t row) {
-  vibes_cancel();
+  prv_cancel_preview();
 
   VibeClient client;
   switch (row) {
@@ -381,7 +407,7 @@ static void prv_expand_cb(SettingsCallbacks *context) {
 }
 
 static void prv_hide_cb(SettingsCallbacks *context) {
-  vibes_cancel();
+  prv_cancel_preview();
 }
 
 static Window *prv_init(void) {
