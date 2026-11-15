@@ -7,5 +7,8 @@ set(sources
   vibe_score.c
   vibe_score_info.c
 )
+if(CONFIG_SPEAKER AND NOT CONFIG_VIBE)
+  list(APPEND sources vibe_chime.c)
+endif()
 pbl_library()
 pbl_library_sources(${sources})
