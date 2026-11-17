@@ -6,6 +6,7 @@ version numbers look the way they do is in
 
 | Release | Branch | Tag | Date | Commit |
 | --- | --- | --- | --- | --- |
+| 2.6.1 | `release/2.6.1` | `v9.9.9-r2.6.1` | 2026-11-17 | `e20ba445` |
 | 2.6 | `release/2.6` | `v9.9.9-r2.6` | 2026-11-05 | `1d5f140c` |
 | 2.5 | `release/2.5` | `v9.9.9-r2.5` | 2026-10-18 | `c53fd104` |
 | 2.4 | `release/2.4` | `v9.9.9-r2.4` | 2026-10-15 | `19626c42` |
@@ -22,6 +23,44 @@ version numbers look the way they do is in
 | 1.2 | `release/1.2` | `v9.9.9-r1.2` | 2026-08-23 | `2c9201ab` |
 | 1.1 | `release/1.1` | `v9.9.9-r1.1` | 2026-08-23 | `3abbae21` |
 | 1.0 | `release/1.0` | `v9.9.9-r1.0` | 2026-08-22 | `b4eeee95` |
+
+---
+
+## 2.6.1 — 2026-11-17
+
+`release/2.6.1`, tagged `v9.9.9-r2.6.1`.
+
+Fixes for the ESP32-C6 on top of 2.6, and a sound for notifications, since the
+C6 has a speaker but no vibe motor. This build ran 47 hours on battery with a
+phone connected, from a charge that was probably full to 0% at 3446 mV, about
+2.1%/h, with the watch in light sleep 96.8% of the time.
+
+### Fixed
+
+| commit | what |
+| --- | --- |
+| `1d218d77` | ESP32-C6: a woken screen showed the time from when it went dark, for up to a minute. Frames written to the CO5300 while it slept were lost on wake. None are sent to a sleeping panel now, and the wake sends the current frame before the brightness comes up |
+| `6b9c81ac`, `9ee18af3` | ESP32-C6: idle could sleep past a timeout set by a thread that ran between reading the next timeout and masking interrupts. It is read again with interrupts masked |
+
+### Notification chimes
+
+| commit | what |
+| --- | --- |
+| `c4b3b322` | On a board with a speaker and no motor, a vibe pattern plays as bell strikes: every step that would run the motor strikes at that time, higher and louder the stronger the step |
+| `d29cbdd3` | Notifications chime with the pattern chosen for them in Sounds & Haptics, under the same rules as the vibe: nothing when the pattern is Disabled, in Quiet Time, or on USB |
+| `e20ba445` | Sounds & Haptics previews the Notifications pattern on the speaker |
+
+Mute Speaker and Volume in Sounds & Haptics apply. Incoming calls, the hourly
+notice and disconnects stay silent.
+
+### Checked on hardware
+
+C6: a woken screen shows the current time straight away (after 28 minutes dark,
+the current frame was on the panel 182 ms after wake); notifications chime on
+battery; the 47-hour battery run above.
+
+**C3: builds and links, not run on hardware.** None of these commits change its
+behaviour.
 
 ---
 
