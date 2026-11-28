@@ -64,8 +64,8 @@
 #define USJ_IN_EP_DATA_FREE    (1 << 1)
 #define USJ_OUT_EP_DATA_AVAIL  (1 << 2)
 
-#define USJ_SERIAL_OUT_RECV_PKT_INT (1 << 0)
-#define USJ_SERIAL_IN_EMPTY_INT     (1 << 1)
+#define USJ_SERIAL_OUT_RECV_PKT_INT (1 << 2)
+#define USJ_SERIAL_IN_EMPTY_INT     (1 << 3)
 
 /* Bounded spin so an absent/idle USB host never wedges the firmware. */
 #define USJ_SPIN_LIMIT         50000
