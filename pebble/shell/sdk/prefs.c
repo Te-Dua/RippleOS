@@ -31,7 +31,7 @@ static_assert(sizeof(PreferredContentSize) == sizeof(s_content_size),
 
 #ifdef CONFIG_APP_SCALING
 #define PREF_KEY_LEGACY_APP_RENDER_MODE "legacyAppRenderMode"
-static uint8_t s_legacy_app_render_mode = 1; // Default to scaled mode
+static uint8_t s_legacy_app_render_mode = CONFIG_APP_SCALING_DEFAULT_MODE;
 #endif
 
 void shell_prefs_init(void) {

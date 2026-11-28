@@ -365,7 +365,7 @@ static bool s_settings_dbs_compacted_v1 = false;
 static bool s_als_threshold_migrated_v1 = false;
 static bool s_als_threshold_migrated_v2 = false;
 #ifdef CONFIG_APP_SCALING
-static uint8_t s_legacy_app_render_mode = 1; // Default to scaled mode
+static uint8_t s_legacy_app_render_mode = CONFIG_APP_SCALING_DEFAULT_MODE;
 #endif
 
 #define PREF_KEY_THEME_HIGHLIGHT_COLOR "themeHighlightColor"

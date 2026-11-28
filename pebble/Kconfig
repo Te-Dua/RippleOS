@@ -219,6 +219,16 @@ config APP_SCALING
       Scale legacy lower-resolution apps to the current display via
       the compositor.
 
+config APP_SCALING_DEFAULT_MODE
+    int "Default Legacy App Display mode"
+    depends on APP_SCALING
+    range 0 2
+    default 1
+    help
+      Legacy App Display mode until one is chosen in Settings: 0 centres
+      the app with a bezel, 1 scales it with nearest-neighbour, 2 scales
+      it bilinearly.
+
 config ORIENTATION_MANAGER
     bool "Orientation manager UI"
     help
