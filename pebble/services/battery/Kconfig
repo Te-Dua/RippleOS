@@ -80,6 +80,13 @@ config BATTERY_REST_WINDOW_MIN
       and the reported level never rises again while discharging, so
       each sag would otherwise be kept as lost charge. 0 disables it.
 
+config BATTERY_PERCENT_1_STEP
+    bool "Show the battery level in 1% steps"
+    help
+      Without a fuel gauge the level shown on the watch is rounded to
+      10% steps, which hides how rough a reading from the voltage curve
+      is. Say y on a board whose curve was measured on its own cell.
+
 module = SERVICE_BATTERY
 module-str = Battery
 source "subsys/logging/Kconfig.template.log_level"

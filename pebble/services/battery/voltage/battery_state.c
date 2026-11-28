@@ -435,10 +435,14 @@ BatteryChargeState battery_get_charge_state(void) {
                                         percent / (100 / CONFIG_SERVICE_BATTERY_LOW_POWER_PERCENT)),
                                        0);
 
+#ifdef CONFIG_BATTERY_PERCENT_1_STEP
+  uint8_t charge_percent = (uint8_t)MIN(percent_normalized, 100);
+#else
   // massage rounding factor so that between 100% to 50% charge the SOC reported is biased to a
   // higher charge percent bin.
   int32_t rounding_factor = 5 + PBL_MAX(((percent - 50) / 10), 0);
   uint8_t charge_percent = PBL_MIN(10 * ((percent_normalized + rounding_factor) / 10), 100);
+#endif
 #endif
   BatteryChargeState state = {
     .charge_percent = charge_percent,

@@ -100,3 +100,5 @@ CONFIG_ESP32C6_LIGHT_SLEEP_BT=y
 # Voltage-only battery level: read it from the resting voltage, so the
 # display's sag during use is not kept as lost charge.
 CONFIG_BATTERY_REST_WINDOW_MIN=20
+# The curve is measured on this cell, so show the level to the percent.
+CONFIG_BATTERY_PERCENT_1_STEP=y
