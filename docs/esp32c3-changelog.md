@@ -6,6 +6,7 @@ version numbers look the way they do is in
 
 | Release | Branch | Tag | Date | Commit |
 | --- | --- | --- | --- | --- |
+| 2.7 | `release/2.7` | `v9.9.9-r2.7` | 2026-11-28 | `67029b78` |
 | 2.6.1 | `release/2.6.1` | `v9.9.9-r2.6.1` | 2026-11-17 | `e20ba445` |
 | 2.6 | `release/2.6` | `v9.9.9-r2.6` | 2026-11-05 | `1d5f140c` |
 | 2.5 | `release/2.5` | `v9.9.9-r2.5` | 2026-10-18 | `c53fd104` |
@@ -23,6 +24,79 @@ version numbers look the way they do is in
 | 1.2 | `release/1.2` | `v9.9.9-r1.2` | 2026-08-23 | `2c9201ab` |
 | 1.1 | `release/1.1` | `v9.9.9-r1.1` | 2026-08-23 | `3abbae21` |
 | 1.0 | `release/1.0` | `v9.9.9-r1.0` | 2026-08-22 | `b4eeee95` |
+
+---
+
+## 2.7 — 2026-11-28
+
+`release/2.7`, tagged `v9.9.9-r2.7`.
+
+Steps and a battery level that can be trusted on the ESP32-C6. The watch now
+counts steps from its QMI8658, and the battery level comes from a curve measured
+on its 250 mAh cell instead of the AXP2101's built-in gauge, which ran off a
+default model and was wrong on it. Over two runs at normal use the watch lasted
+42.6 hours from full to low power mode at 2%, and about 6 hours more to standby,
+about 48 hours in all.
+
+### Steps
+
+| commit | what |
+| --- | --- |
+| `af3929a6` | A driver for the QST QMI8658 accelerometer, batching samples through its FIFO |
+| `cc0f5e1c` | The accelerometer manager runs on RISC-V boards that have a real accelerometer; it was skipped on all of them |
+| `cbd4846d` | The ESP32-C6 uses its QMI8658 on I2C0, with the axes measured on the board. It stood in as a still, face-up watch before |
+
+### Battery level
+
+| commit | what |
+| --- | --- |
+| `9e4cea0c` | The ESP32-C6 has its own battery curve, measured from full to standby, where each percent is the same share of the runtime. It shared the Silk curve, which put the last 10% where the cell still had about half its charge |
+| `3fdac9c1` | The AXP2101's state of charge is no longer used. It read high mid-range, then fell 1% every few minutes |
+| `d10f6069` | A full charge reads 100% when unplugged, not 96%: charge complete only ever lowers the 100% point |
+| `b747e11f` | `CONFIG_BATTERY_REST_WINDOW_MIN`: while discharging, the level is read from the highest voltage over a window, 20 minutes on the C6, so the sag under load is not kept as lost charge |
+| `37c6d1f6` | `CONFIG_BATTERY_PERCENT_1_STEP`: the watch shows the level in 1% steps instead of 10%. On for the C6 |
+| `a42c262c` | ESP32-C6: low battery warnings at 25% and 10%; the time-based defaults would fire at about 40% and 30% |
+| `3a058d03` | ESP32-C6: charge at 125 mA, half of 1C for the 250 mAh cell; 200 mA fast |
+
+### Battery history
+
+| commit | what |
+| --- | --- |
+| `55749107` | The battery level and charger events are kept in flash across reboots: boots, unplugging, charging, charge complete, and every 1% on battery. `battery log` on the console prints it, `battery logclear` clears it |
+
+### Console
+
+| commit | what |
+| --- | --- |
+| `ee09efeb`, `2535a044` | ESP32-C6: the console takes input. The USB Serial/JTAG interrupt bits were wrong and no interrupt line was routed to it. **The C3 driver has the same wrong bits, unfixed** |
+| `18bb820f` | Ctrl-C opens the shell prompt on RISC-V boards |
+| `ac414f24` | Shell output is flushed once per write instead of once per byte, a USB packet each |
+
+### Other
+
+| commit | what |
+| --- | --- |
+| `a7b5ed6e`, `67029b78` | ESP32-C6: Settings offers Legacy App Display, to centre store apps or scale them to fill the panel. Centred by default, since scaling about doubles the battery drain while such an app is on screen. `CONFIG_APP_SCALING_DEFAULT_MODE` sets the default; other boards still scale |
+| `af665b1e` | A failed I2C transfer logs the device's address |
+
+### Checked on hardware
+
+C6: steps counted on a walk of about 150 steps; two discharge runs, 22.9 hours
+from full to 3659 mV and from there to standby, with the history log read back
+after each; 1% steps on the watch; console input and long `battery log` output.
+
+**C3: builds and links, not run on hardware.** `18bb820f` and `ac414f24` change
+its console, and `55749107` adds the battery history to it; all untested there.
+
+### Known issues
+
+- Once, during the first walk, the Bluetooth controller asserted
+  (`r_ble_lll_mmgmt_block_cnt_check:534`) and reset the watch. Not seen since.
+- The watch stopped logging for about 8 hours on 22 November, probably a
+  freeze, and rebooted once on USB on 23 November; neither has been explained.
+- I2C writes on i2c0 failed once a second (`-5`) in one boot while charging.
+- The bottom of the battery curve is from one run; the knee below 3.5 V was
+  partly measured in low power mode.
 
 ---
 
