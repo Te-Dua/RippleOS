@@ -119,10 +119,10 @@
 /*
  * The panel and the radio are both fed from this PMU, so a slow charge leaves
  * the watch losing ground while it is plugged in. This board's pack is
- * 200 mAh, so 1C is 200 mA: charge at half that by default, at 1C for fast
- * charge. There is no safe headroom above 1C for this cell.
+ * 250 mAh, so 1C is 250 mA: charge at half that by default. Fast charge is the
+ * highest setting under 1C, since above 200 mA the steps are 100 mA.
  */
-#define AXP2101_ICC_NORMAL_MA    100
+#define AXP2101_ICC_NORMAL_MA    125
 #define AXP2101_ICC_FAST_MA      200
 
 /*
