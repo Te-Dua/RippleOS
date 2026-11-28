@@ -101,11 +101,14 @@ static int s_battery_compensation_values[BATTERY_CURVE_COMPENSATE_COUNT];
 static uint16_t s_discharge_full_voltage_default;
 
 // Shifts the 100% reference on the discharge curve, as long as it
-// doesn't drop below the next highest point.
+// doesn't drop below the next highest point. It only ever moves down: the
+// voltage at charge complete is taken under charge, and a cell that rests
+// lower than that would otherwise leave the charger short of 100%.
 void battery_curve_set_full_voltage(uint16_t voltage) {
   if (s_discharge_full_voltage_default == 0) {
     s_discharge_full_voltage_default = discharge_curve[NUM_DISCHARGE_POINTS - 1].voltage;
   }
+  voltage = PBL_MIN(voltage, s_discharge_full_voltage_default);
   voltage = PBL_MAX(voltage, discharge_curve[NUM_DISCHARGE_POINTS - 2].voltage + 1);
   discharge_curve[NUM_DISCHARGE_POINTS - 1].voltage = voltage;
 }
