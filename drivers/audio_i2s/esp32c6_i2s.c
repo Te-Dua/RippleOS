@@ -25,7 +25,8 @@
 #include "pbl/services/new_timer/new_timer.h"
 #include <pbl/drivers/i2c.h>
 #include <pbl/logging/logging.h>
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 #include "esp32c6_regs.h"
 
@@ -172,12 +173,12 @@ static int s_mic_gain_db = 30;
 /* ── Codec access ─────────────────────────────────────────────────── */
 
 static bool prv_wr(const struct pbl_i2c_dev *port, uint8_t reg, uint8_t val) {
-  return (pbl_i2c_write_register(port, reg, val) == 0);
+  return (pbl_i2c_reg_write_byte(port, reg, val) == 0);
 }
 
 static uint8_t prv_rd(const struct pbl_i2c_dev *port, uint8_t reg) {
   uint8_t v = 0;
-  (void)pbl_i2c_read_register(port, reg, &v);
+  (void)pbl_i2c_reg_read_byte(port, reg, &v);
   return v;
 }
 
@@ -621,12 +622,8 @@ static bool prv_bring_up(void) {
   prv_i2s_run(true);
 
   /* The codecs want MCLK before they are configured, so this comes last. */
-  pbl_i2c_use(I2C_ES8311);
   const bool dac = prv_es8311_open();
-  pbl_i2c_release(I2C_ES8311);
-  pbl_i2c_use(I2C_ES7210);
   const bool adc = prv_es7210_open();
-  pbl_i2c_release(I2C_ES7210);
   PBL_LOG_INFO("codecs: ES8311 %s, ES7210 %s", dac ? "ok" : "no answer", adc ? "ok" : "no answer");
 
   if (s_timer == TIMER_INVALID_ID) {
@@ -664,15 +661,11 @@ bool audio_i2s_start(AudioI2SDir dir, void *hook, void *context) {
 
   if ((s_dirs & dir) == 0) {
     if (dir == AudioI2SDirTx) {
-      pbl_i2c_use(I2C_ES8311);
       prv_es8311_start();
       prv_es8311_set_volume(s_volume);
-      pbl_i2c_release(I2C_ES8311);
       prv_pa(true);
     } else {
-      pbl_i2c_use(I2C_ES7210);
       prv_es7210_start();
-      pbl_i2c_release(I2C_ES7210);
     }
     s_dirs |= dir;
   }
@@ -689,14 +682,10 @@ void audio_i2s_stop(AudioI2SDir dir) {
   if (s_dirs & dir) {
     if (dir == AudioI2SDirTx) {
       prv_pa(false);
-      pbl_i2c_use(I2C_ES8311);
       prv_es8311_stop();
-      pbl_i2c_release(I2C_ES8311);
       s_tx_hook = NULL;
     } else {
-      pbl_i2c_use(I2C_ES7210);
       prv_es7210_stop();
-      pbl_i2c_release(I2C_ES7210);
       s_rx_hook = NULL;
     }
     s_dirs &= ~(unsigned)dir;
@@ -718,9 +707,7 @@ void audio_i2s_set_volume(int volume) {
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
   s_volume = volume;
   if (s_dirs & AudioI2SDirTx) {
-    pbl_i2c_use(I2C_ES8311);
     prv_es8311_set_volume(volume);
-    pbl_i2c_release(I2C_ES8311);
   }
   pbl_mutex_unlock(&s_lock);
 }
@@ -729,9 +716,7 @@ void audio_i2s_set_mic_gain(int db) {
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
   s_mic_gain_db = db;
   if (s_dirs & AudioI2SDirRx) {
-    pbl_i2c_use(I2C_ES7210);
     prv_es7210_set_gain(db);
-    pbl_i2c_release(I2C_ES7210);
   }
   pbl_mutex_unlock(&s_lock);
 }

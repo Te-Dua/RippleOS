@@ -13,3 +13,4 @@ pbl_library_sources(
 )
 
 pbl_include_directories(include)
+pbl_linker_include_directories(linker)

@@ -34,7 +34,7 @@
 #include <pbl/services/notifications/notification_types.h>
 #include <pbl/services/notifications/notifications.h>
 #include <pbl/services/time.h>
-#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+#if defined(CONFIG_SPEAKER) && defined(CONFIG_VIBE_NONE)
 #include <pbl/services/vibes/vibe_chime.h>
 #endif
 #include <pbl/services/timeline/actions_endpoint.h>
@@ -1568,7 +1568,7 @@ static void prv_do_notification_vibe(NotificationWindowData *data, Uuid *id) {
     patt.durations = vibeDurations->values;
     patt.num_segments = vibeDurations->num_values;
     vibes_enqueue_custom_pattern(patt);
-#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+#if defined(CONFIG_SPEAKER) && defined(CONFIG_VIBE_NONE)
     vibe_chime_play_durations(patt.durations, patt.num_segments);
 #endif
     did_vibrate = true;
@@ -1579,7 +1579,7 @@ static void prv_do_notification_vibe(NotificationWindowData *data, Uuid *id) {
       PBL_LOG_DBG("Notification vibe: using score=%d (%s)", (int)id, vibe_score_info_get_name(id));
 
       vibe_score_do_vibe(score);
-#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+#if defined(CONFIG_SPEAKER) && defined(CONFIG_VIBE_NONE)
       vibe_chime_play_score(score);
 #endif
       vibe_score_destroy(score);

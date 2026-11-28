@@ -25,7 +25,8 @@
 #include <pbl/drivers/gpio.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/rtc.h>
-#include <pbl/drivers/touch/touch_sensor.h>
+#include <pbl/drivers/touch.h>
+#include <pbl/drivers/touch/ft3168/ft3168.h>
 #include "kernel/events.h"
 #include <pbl/kernel/delay.h>
 #include "pbl/kernel/types.h"
@@ -36,8 +37,10 @@
 #include "pbl/services/touch/touch.h"
 #include <pbl/logging/logging.h>
 #include "pbl/util/math.h"
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
+#include <errno.h>
 #include <string.h>
 
 PBL_LOG_MODULE_DEFINE(driver_touch_ft3168, CONFIG_DRIVER_TOUCH_LOG_LEVEL);
@@ -153,12 +156,10 @@ void ft3168_post_tick_init(void) {
 static bool prv_read_data(uint8_t reg, uint8_t *result, uint16_t size) {
   pbl_mutex_lock(&s_i2c_lock, PBL_FOREVER);
   const struct pbl_i2c_dev *port = FT3168->i2c;
-  pbl_i2c_use(port);
-  bool rv = (pbl_i2c_write_block(port, 1, &reg) == 0);
+  bool rv = (pbl_i2c_write(port, &reg, 1) == 0);
   if (rv) {
-    rv = (pbl_i2c_read_block(port, size, result) == 0);
+    rv = (pbl_i2c_read(port, result, size) == 0);
   }
-  pbl_i2c_release(port);
   pbl_mutex_unlock(&s_i2c_lock);
   return rv;
 }
@@ -166,10 +167,8 @@ static bool prv_read_data(uint8_t reg, uint8_t *result, uint16_t size) {
 static bool prv_write_data(uint8_t reg, uint8_t value) {
   pbl_mutex_lock(&s_i2c_lock, PBL_FOREVER);
   const struct pbl_i2c_dev *port = FT3168->i2c;
-  pbl_i2c_use(port);
   uint8_t buf[2] = { reg, value };
-  bool rv = (pbl_i2c_write_block(port, sizeof(buf), buf) == 0);
-  pbl_i2c_release(port);
+  bool rv = (pbl_i2c_write(port, buf, sizeof(buf)) == 0);
   pbl_mutex_unlock(&s_i2c_lock);
   return rv;
 }
@@ -416,7 +415,9 @@ static void prv_process_pending_messages(void *context) {
   prv_rearm();
 }
 
-void touch_sensor_init(void) {
+static void prv_set_enabled(bool enabled);
+
+static int prv_init(const struct pbl_touch *touch) {
   gpio_output_init(&FT3168->reset, GPIO_OType_PP);
 
   prv_hw_reset();
@@ -426,7 +427,7 @@ void touch_sensor_init(void) {
   uint8_t vendor_id = 0;
   if (!prv_read_data(FT3168_CHIP_ID, &chip_id, 1)) {
     PBL_LOG_ERR("Could not read FT3168 chip ID");
-    return;
+    return -ENODEV;
   }
   (void)prv_read_data(FT3168_FW_VERSION, &fw_version, 1);
   (void)prv_read_data(FT3168_VENDOR_ID, &vendor_id, 1);
@@ -452,10 +453,11 @@ void touch_sensor_init(void) {
 
   exti_configure_pin(FT3168->int_exti, ExtiTrigger_Falling, prv_exti_cb);
 
-  touch_sensor_set_enabled(false);
+  prv_set_enabled(false);
+  return 0;
 }
 
-void touch_sensor_set_enabled(bool enabled) {
+static void prv_set_enabled(bool enabled) {
 #ifdef CONFIG_TOUCH_ALWAYS_ON
   /* Where touch doubles as the button input it must stay powered. The service
    * layer disables it whenever no app subscribes to touch events, which would
@@ -483,3 +485,25 @@ void touch_sensor_set_enabled(bool enabled) {
     (void)prv_write_data(FT3168_PWR_MODE, FT3168_PWR_MODE_SLEEP);
   }
 }
+
+static int prv_enable(const struct pbl_touch *touch) {
+  prv_set_enabled(true);
+  return 0;
+}
+
+static int prv_disable(const struct pbl_touch *touch) {
+  prv_set_enabled(false);
+  return 0;
+}
+
+static const struct pbl_touch_ops s_ops = {
+  .init = prv_init,
+  .enable = prv_enable,
+  .disable = prv_disable,
+};
+
+/* Samples go straight to the touch service, so the class properties stay at their defaults. */
+PBL_TOUCH_STATE_DEFINE(pbl_touch_ft3168);
+const struct pbl_touch pbl_touch_ft3168 =
+    PBL_TOUCH_INIT(pbl_touch_ft3168, "touch", &esp32c6_panel_rails, &s_ops);
+PBL_DEVICE_REGISTER(pbl_touch_ft3168, &pbl_touch_ft3168.dev);

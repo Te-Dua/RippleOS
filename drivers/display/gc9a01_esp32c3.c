@@ -13,8 +13,10 @@
  * Display: 240x240 round IPS, RGB565 (16-bit) pixel format
  */
 
-#include <pbl/drivers/display/display.h>
+#include <pbl/drivers/display.h>
+#include <pbl/drivers/display/gc9a01_esp32c3.h>
 #include "kernel/fault_handling.h"
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -440,7 +442,7 @@ static bool s_initialized = false;
 /* Backlight on GPIO3 */
 #define PIN_BL 3
 
-void display_init(void) {
+static int prv_init(const struct pbl_display *disp) {
   /* The backlight belongs to drivers/backlight/esp32c3.c. This used to point
    * GPIO3 back at plain GPIO output and drive it high, which runs after
    * backlight_init() and so quietly disconnected the LEDC driver: the
@@ -469,15 +471,20 @@ void display_init(void) {
   }
 
   s_initialized = true;
+  return 0;
 }
 
-bool display_update_in_progress(void) {
-  return false;
+static int prv_enable(const struct pbl_display *disp) {
+  return 0;
 }
 
-void display_clear(void) {}
-void display_set_enabled(bool enabled) { (void)enabled; }
-void display_set_rotated(bool rotated) { (void)rotated; }
+static int prv_disable(const struct pbl_display *disp) {
+  return 0;
+}
+
+static int prv_set_rotated(const struct pbl_display *disp, bool rotated) {
+  return rotated ? -ENOTSUP : 0;
+}
 
 /* Define DISPLAY_PERF_INSTRUMENTATION=1 to log flush count and duration.
  * Used when benchmarking dirty-rect or hardware SPI improvements. */
@@ -501,10 +508,11 @@ static void prv_log_u32(const char *label, uint32_t v) {
 static int s_flush_count = 0;
 #endif
 
-void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
+/* Sent synchronously, as the class allows: the SPI pass is the whole cost. */
+static int prv_update(const struct pbl_display *disp, const struct pbl_display_buffer *buf,
+                      uint16_t y0, uint16_t y1) {
   if (!s_initialized) {
-    if (uccb) uccb();
-    return;
+    return -ENODEV;
   }
 
 #if GC9A01_USE_HW_SPI
@@ -520,12 +528,8 @@ void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
    * Do NOT add a static framebuffer here: a 240×240 byte buffer (57600 bytes)
    * overlaps the heap and causes silent corruption.
    *
-   * The compositor hands us only the rows inside its dirty rectangle, and
-   * row.address says where each one belongs. Address the panel per row rather
-   * than assuming a full screen starting at zero: a partial update would
-   * otherwise land at the top of the screen instead of where it was drawn,
-   * and every tick of a watchface would repaint all 240 rows. The window
-   * commands cost 11 bytes against 480 bytes of pixel data. */
+   * Only the dirty rows y0..y1 are sent, into a window that starts at y0: a
+   * full screen from zero would repaint all 240 rows on every watchface tick. */
   static uint16_t lut[256];
   static bool lut_ok;
   if (!lut_ok) {
@@ -539,39 +543,19 @@ void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
     lut_ok = true;
   }
 
-  static uint8_t row_buf[240];
 #if GC9A01_USE_HW_SPI
   /* One row of RGB565, shifted out 64 bytes at a time through the CPU-controlled
    * buffer. Converting a whole row first is what lets the transfers be bulk:
    * per-pixel writes are exactly the cost this replaces. */
   static uint8_t line_buf[240 * 2];
 #endif
-  DisplayRow row_info;
-  int row_count = 0;
-  /* Address the panel at the first row of each contiguous run rather than
-   * assuming a full screen from zero: with a partial dirty rect the rows would
-   * otherwise land at the top of the display instead of where they were drawn. */
-  int next_addr = -1;
-  bool stream_open = false;
 
-  for (int row = 0; row < 240; row++) {
-    row_info.address = (uint16_t)row;
-    row_info.data = row_buf;
-    if (!nrcb(&row_info)) break;
-    row_count++;
+  prv_set_window(0, y0, 239, 239);
+  SET(PIN_DC);
+  CLR(PIN_CS);
 
-    if ((int)row_info.address != next_addr) {
-      if (stream_open) {
-        SET(PIN_CS);
-      }
-      prv_set_window(0, row_info.address, 239, 239);
-      SET(PIN_DC);
-      CLR(PIN_CS);
-      stream_open = true;
-    }
-    next_addr = (int)row_info.address + 1;
-
-    const uint8_t *data = row_info.data;
+  for (uint32_t row = y0; row <= y1; row++) {
+    const uint8_t *data = buf->data + row * buf->pitch;
 #if GC9A01_USE_HW_SPI
     for (int x = 0; x < 240; x++) {
       const uint16_t px = lut[data[x]];
@@ -597,9 +581,7 @@ void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
     }
 #endif
   }
-  if (stream_open) {
-    SET(PIN_CS);
-  }
+  SET(PIN_CS);
 
 #if DISPLAY_PERF_INSTRUMENTATION
   uint32_t dt = prv_systimer_lo() - t0;  /* 16 MHz ticks; divide by 16000 for ms */
@@ -607,7 +589,8 @@ void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
   prv_log_u32("[disp: flush_dt=", dt);
 #endif
 
-  if (uccb) uccb();
+  pbl_display_complete(disp, s_spi2_failed ? -EIO : 0);
+  return 0;
 }
 
 void display_update_boot_frame(uint8_t *framebuffer) {
@@ -630,3 +613,26 @@ void display_fill_rows(int start_row, int num_rows, uint16_t color) {
   }
   SET(PIN_CS);
 }
+
+static int prv_clear(const struct pbl_display *disp) {
+  if (!s_initialized) {
+    return -ENODEV;
+  }
+  prv_fill_color(0x0000);
+  return 0;
+}
+
+static const struct pbl_display_ops s_ops = {
+  .init = prv_init,
+  .enable = prv_enable,
+  .disable = prv_disable,
+  .set_rotated = prv_set_rotated,
+  .update = prv_update,
+  .clear = prv_clear,
+};
+
+PBL_DISPLAY_STATE_DEFINE(pbl_display_gc9a01);
+const struct pbl_display pbl_display_gc9a01 =
+    PBL_DISPLAY_INIT(pbl_display_gc9a01, "display", &s_ops, nullptr, 240, 240,
+                     PBL_DISPLAY_FORMAT_ARGB2222, false);
+PBL_DEVICE_REGISTER(pbl_display_gc9a01, &pbl_display_gc9a01.dev);

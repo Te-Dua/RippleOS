@@ -37,7 +37,8 @@
 #include "kernel/pbl_malloc.h"
 #include "pbl/util/heap.h"
 #include <pbl/logging/logging.h>
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 #if defined(CONFIG_SOC_ESP32C3)
 void AES(void);
@@ -525,7 +526,7 @@ void pebble_rust_panic_at(const char *file, size_t file_len, uint32_t line) {
     buf[0] = '\0';
   }
   PBL_LOG_ERR("esp-radio panic (line %u): %s", (unsigned)line, buf);
-  PBL_CROAK("esp-radio panicked");
+  pbl_panic("esp-radio panicked");
 }
 
 /* ---- bring-up ------------------------------------------------------------ */

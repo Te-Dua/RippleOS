@@ -108,6 +108,8 @@ static inline uint32_t __get_PSP(void) { return 0; }
 static inline uint32_t __get_PRIMASK(void) { return 0; }
 static inline uint32_t __get_FAULTMASK(void) { return 0; }
 static inline uint32_t __get_CONTROL(void) { return 0; }
+static inline void __set_CONTROL(uint32_t control) { (void)control; }
+#define CONTROL_nPRIV_Msk (1UL << 0)
 static inline uint32_t __get_MSP(void) { return 0; }
 static inline void __set_PSP(uint32_t val) { (void)val; }
 static inline void __set_MSP(uint32_t val) { (void)val; }
@@ -131,7 +133,7 @@ static inline void NVIC_SetPriorityGrouping(uint32_t PriorityGroup) {
  * state the ROM can boot from. See src/fw/startup/startup_esp32c3.c.
  *
  * The QEMU test-finisher write below is a plain no-op on this silicon, so
- * without this every reboot path on the board -- task watchdog, PBL_CROAK,
+ * without this every reboot path on the board -- task watchdog, pbl_panic(),
  * reset_due_to_software_failure() -- fell through to the spin and wedged the
  * watch instead of restarting it. The radio keeps the link up in hardware
  * while the CPU sits here, so a phone goes on reporting the watch as

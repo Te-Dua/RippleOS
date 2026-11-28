@@ -8,7 +8,6 @@
 
 #include <stdint.h>
 
-#include <pbl/drivers/button.h>
 #include <pbl_arch_cycle.h>
 
 /* ── Cycle counter ──────────────────────────────────────────────── */
@@ -30,8 +29,3 @@ uint32_t arch_cycle_get_32(void) {
 uint32_t arch_cycles_per_sec(void) {
   return SYSTIMER_HZ;
 }
-
-/* ── Button ───────────────────────────────────────────────────────── */
-
-uint8_t button_get_state_bits(void) { return 0; }
-void debounced_button_init(void) {}

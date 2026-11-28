@@ -17,7 +17,7 @@
 #include <pbl/services/notifications/alerts_preferences_private.h>
 #include <pbl/services/speaker/speaker_service.h>
 #include <pbl/services/vibes/vibe_client.h>
-#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+#if defined(CONFIG_SPEAKER) && defined(CONFIG_VIBE_NONE)
 #include <pbl/services/vibes/vibe_chime.h>
 #endif
 #include <pbl/services/vibes/vibe_intensity.h>
@@ -151,7 +151,7 @@ static void prv_draw_row_cb(SettingsCallbacks *context, GContext *ctx, const Lay
 //! Vibe a score; with no motor, notification scores are heard instead.
 static void prv_preview_score(VibeClient client, VibeScore *score) {
   vibe_score_do_vibe(score);
-#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+#if defined(CONFIG_SPEAKER) && defined(CONFIG_VIBE_NONE)
   if (client == VibeClient_Notifications) {
     vibe_chime_play_score(score);
   }
@@ -160,7 +160,7 @@ static void prv_preview_score(VibeClient client, VibeScore *score) {
 
 static void prv_cancel_preview(void) {
   vibes_cancel();
-#if defined(CONFIG_SPEAKER) && !defined(CONFIG_VIBE)
+#if defined(CONFIG_SPEAKER) && defined(CONFIG_VIBE_NONE)
   vibe_chime_stop();
 #endif
 }

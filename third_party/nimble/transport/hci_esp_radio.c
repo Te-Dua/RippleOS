@@ -25,7 +25,8 @@
 #include <kernel/pebble_tasks.h>
 #include <pbl/kernel/delay.h>
 #include <pbl/logging/logging.h>
-#include <system/passert.h>
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 // NOTE: transport.h needs os_mbuf.h to be included first
 // clang-format off

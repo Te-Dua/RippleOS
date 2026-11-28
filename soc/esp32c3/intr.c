@@ -18,7 +18,8 @@
 
 #include "pbl/mcu/interrupts.h"
 #include <pbl/logging/logging.h>
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 #define INTMTX_BASE 0x600C2000
 

@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <pbl/drivers/i2c/esp32c3.h>
+#include <pbl/drivers/uart.h>
+
 #include <pbl/drivers/touch/cst816_esp32c3/touch_sensor_definitions.h>
 
 // Core Devices' assigned Bluetooth SIG company identifier. This is the company
@@ -13,9 +16,9 @@
 #define BT_VENDOR_ID 0x0EEA
 #define BT_VENDOR_NAME "Core Devices LLC"
 
-extern UARTDevice * const DBG_UART;
-extern UARTDevice * const QEMU_UART;
-extern DisplayDevice *const DISPLAY;
+extern const struct pbl_uart *const DBG_UART;
+//! The I2C bus the touch controller sits on.
+extern const struct pbl_i2c_esp32c3 esp32c3_i2c0;
 extern MicDevice * const MIC;
 extern const BoardConfigPower BOARD_CONFIG_POWER;
 extern const BoardConfig BOARD_CONFIG;

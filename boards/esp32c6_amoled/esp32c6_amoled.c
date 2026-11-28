@@ -13,11 +13,16 @@
 #include "console/dbgserial.h"
 #include "pbl/services/regular_timer.h"
 
-#include <pbl/drivers/uart/qemu.h>
+#include <pbl/drivers/uart/esp32_usj.h>
 #include <pbl/drivers/speaker/esp32c6/audio.h>
 #include <pbl/drivers/mic/esp32c6/mic_definitions.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/drivers/ambient/posix.h>
+#include <pbl/drivers/backlight/co5300.h>
+#include <pbl/drivers/display/co5300.h>
+#include <pbl/drivers/touch/ft3168/ft3168.h>
+#include <pbl/drivers/temperature/esp32.h>
+#include <pbl/drivers/vibe/none.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/i2c/esp32c6.h>
 #include <pbl/drivers/battery/axp2101.h>
@@ -30,39 +35,14 @@
 
 /* Debug console over the USB Serial/JTAG controller. UART0's pins are only on
  * the solder pads, so the Type-C connector is the console the board offers. */
-static UARTDeviceState s_dbg_uart_state = {};
+/* 0x6000f000 here, not the C3's 0x60043000. */
+PBL_UART_ESP32_USJ_DEFINE(s_usj, "usj", 0x6000F000);
 
-static struct UARTDevice DBG_UART_DEVICE = {
-  .state = &s_dbg_uart_state,
-  .base_addr = 0x6000F000,  /* ESP32-C6 USB Serial/JTAG; the C3's is 0x60043000 */
-  .irqn = UART2_IRQn,
-};
+const struct pbl_uart *const DBG_UART = &s_usj.uart;
 
-UARTDevice *const DBG_UART = (UARTDevice *)&DBG_UART_DEVICE;
-
-static UARTDeviceState s_qemu_uart_state = {};
-
-static struct UARTDevice QEMU_UART_DEVICE = {
-  .state = &s_qemu_uart_state,
-  .base_addr = 0x60000000,  /* UART0 */
-  .irqn = UART1_IRQn,
-};
-
-UARTDevice *const QEMU_UART = (UARTDevice *)&QEMU_UART_DEVICE;
-
-/* The CO5300 driver owns the panel; this struct only carries the geometry the
- * rest of the system reads. Width and height are the render geometry, not the
- * glass -- the driver doubles into 410x502. */
-static QemuDisplayDevice s_display = {
-  .base_addr = 0,
-  .fb_addr = 0,
-  .width = PBL_DISPLAY_WIDTH,
-  .height = PBL_DISPLAY_HEIGHT,
-  .bpp = 8,
-  .irqn = DISPLAY_IRQn,
-};
-
-DisplayDevice *const DISPLAY = &s_display;
+/* Width and height are the render geometry, not the glass -- the driver
+ * doubles into 410x502. */
+const struct pbl_display *const DISPLAY = &pbl_display_co5300;
 
 /* SCLK 0 and D0..D3 on 1..4 are claimed by SPI2 through IO_MUX and so do not
  * appear here. CS and RST are driven by hand. */
@@ -129,9 +109,8 @@ MicDevice *const MIC = &MIC_DEVICE;
 /* ── I2C0 ──────────────────────────────────────────────────────────
  *
  * One bus carries everything: the touch controller, the PMU, the IMU and the
- * RTC. That is four slaves against the C3's one, so a driver that holds the
- * bus across a slow transaction now stalls the others -- pbl_i2c_use() and
- * pbl_i2c_release() bracket every exchange for that reason.
+ * RTC. That is four slaves against the C3's one; each transfer holds the bus
+ * only for itself.
  */
 
 /* Line 10. The tick takes 8 and GPIO takes 9, because line 7 is a core-local
@@ -192,6 +171,18 @@ const struct pbl_i2c_dev *const I2C_ES8311 = &s_i2c_es8311;
 static const struct pbl_i2c_dev s_i2c_es7210 = PBL_I2C_DEV(&s_i2c0.bus, 0x40);
 const struct pbl_i2c_dev *const I2C_ES7210 = &s_i2c_es7210;
 
+/* The panel and touch controller run off the AXP2101's ALDO rails, so the
+ * rails come up as a device of their own, ahead of both. */
+static int prv_panel_rails_init(const struct pbl_device *dev) {
+  axp2101_enable_panel_rails();
+  return 0;
+}
+
+PBL_DEVICE_STATE_DEFINE(esp32c6_panel_rails);
+const struct pbl_device esp32c6_panel_rails =
+    PBL_DEVICE_INIT(esp32c6_panel_rails, "rails", prv_panel_rails_init, &s_i2c0.bus.dev, nullptr);
+PBL_DEVICE_REGISTER(esp32c6_panel_rails, &esp32c6_panel_rails);
+
 void board_early_init(void) {
   extern void rv_puts(const char *s);
   extern const char *esp32c6_reset_reason_name(void);
@@ -212,7 +203,7 @@ static void prv_console_flush_cb(void *data) {
 #define USB_SERIAL_JTAG_INT_SRC 48
 
 static void prv_console_isr(void *arg) {
-  uart_irq_handler(DBG_UART);
+  pbl_uart_esp32_usj_irq_handler(&s_usj);
 }
 
 void board_init(void) {
@@ -435,3 +426,12 @@ PBL_QMI8658_DEFINE(s_qmi8658, &s_i2c0.bus, 0x6B,
 const struct pbl_accel *const ACCEL = &s_qmi8658.accel;
 
 const struct pbl_als *const ALS = POSIX_ALS;
+
+const struct pbl_backlight *const BACKLIGHT = &pbl_backlight_co5300;
+
+const struct pbl_touch *const TOUCH = &pbl_touch_ft3168;
+
+const struct pbl_temp *const DIE_TEMP = &pbl_temp_esp32c6;
+
+/* No motor: notifications chime on the speaker instead. */
+const struct pbl_vibe *const VIBE = NONE_VIBE;

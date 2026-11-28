@@ -22,7 +22,8 @@
 #include <pbl/kernel/delay.h>
 #include "pbl/kernel/mutex.h"
 #include "pbl/services/system_task.h"
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 #include <stdlib.h>
 

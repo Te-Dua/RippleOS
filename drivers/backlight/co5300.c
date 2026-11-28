@@ -14,41 +14,47 @@
  */
 
 #include <pbl/drivers/backlight.h>
+#include <pbl/drivers/backlight/co5300.h>
 
 #include <stdint.h>
 
-/* Implemented in drivers/display/co5300_esp32c6.c: brightness shares the
- * panel's QSPI link, so there is one owner of that peripheral, not two. */
-void co5300_set_brightness(uint8_t brightness);
-
-static uint8_t s_brightness;
+/* Brightness shares the panel's QSPI link, so the display driver owns it. */
+#include <pbl/drivers/display/co5300.h>
 
 /* DCS 0x51 takes 0..255. The service hands out 0..100. */
 static uint8_t prv_scale(uint8_t percent) {
-  if (percent >= 100u) {
+  if (percent >= PBL_BACKLIGHT_BRIGHTNESS_MAX) {
     return 255u;
   }
-  return (uint8_t)((percent * 255u) / 100u);
+  return (uint8_t)((percent * 255u) / PBL_BACKLIGHT_BRIGHTNESS_MAX);
 }
 
-void backlight_init(void) {
-  s_brightness = 0;
+static int prv_init(const struct pbl_backlight *bl) {
   co5300_set_brightness(0);
+  return 0;
 }
 
-void backlight_set_brightness(uint8_t brightness) {
-  s_brightness = brightness;
+static int prv_set_brightness(const struct pbl_backlight *bl, uint8_t brightness) {
   co5300_set_brightness(prv_scale(brightness));
+  return 0;
 }
 
-uint8_t backlight_get_level(uint8_t brightness) {
-  /* Continuous control: 0..100 maps into eight bits, so no two inputs collapse
-   * onto the same output. */
-  return brightness;
-}
-
-void backlight_refresh(void) {
-  if (s_brightness != 0u) {
-    co5300_set_brightness(prv_scale(s_brightness));
+static int prv_refresh(const struct pbl_backlight *bl) {
+  if (bl->state->brightness != 0u) {
+    co5300_set_brightness(prv_scale(bl->state->brightness));
   }
+  return 0;
 }
+
+/* Continuous control: 0..100 maps into eight bits, so no two inputs collapse
+ * onto the same output, and the default level mapping applies. */
+static const struct pbl_backlight_ops s_ops = {
+  .init = prv_init,
+  .set_brightness = prv_set_brightness,
+  .refresh = prv_refresh,
+};
+
+PBL_BACKLIGHT_STATE_DEFINE(pbl_backlight_co5300);
+const struct pbl_backlight pbl_backlight_co5300 =
+    PBL_BACKLIGHT_INIT(pbl_backlight_co5300, "backlight", nullptr, &s_ops);
+PBL_DEVICE_REGISTER(pbl_backlight_co5300, &pbl_backlight_co5300.dev);

@@ -26,6 +26,7 @@
  */
 
 #include <pbl/drivers/backlight.h>
+#include <pbl/drivers/backlight/esp32c3.h>
 
 #include "board/board.h"
 
@@ -77,8 +78,6 @@
 #define LEDC_DUTY_RES  10u
 #define LEDC_DUTY_MAX  ((1u << LEDC_DUTY_RES) - 1u)
 #define LEDC_CLK_DIV_Q 2000u /* 7.8125 << 8 */
-
-static uint8_t s_brightness;
 
 static void prv_hw_configure(void) {
   SYSTEM_PERIP_CLK_EN0 |= SYSTEM_LEDC_BIT;
@@ -132,28 +131,38 @@ static void prv_apply(uint8_t brightness) {
   }
 }
 
-void backlight_init(void) {
+static int prv_init(const struct pbl_backlight *bl) {
   prv_hw_configure();
   prv_apply(0);
 
   /* Drive the pin from the matrix rather than GPIO_OUT. */
   GPIO_FUNC_OUT_SEL_CFG(BACKLIGHT_GPIO) = LEDC_LS_SIG_OUT0_IDX;
   GPIO_ENABLE_W1TS = (1u << BACKLIGHT_GPIO);
+  return 0;
 }
 
-void backlight_set_brightness(uint8_t brightness) {
-  s_brightness = brightness;
+static int prv_set_brightness(const struct pbl_backlight *bl, uint8_t brightness) {
   prv_apply(brightness);
+  return 0;
 }
 
-uint8_t backlight_get_level(uint8_t brightness) {
-  /* Continuous control: the duty register holds ten bits over a 0-100 input,
-   * so no two brightness values collapse onto the same output. */
-  return brightness;
-}
-
-void backlight_refresh(void) {
-  if (s_brightness != 0u) {
-    prv_apply(s_brightness);
+static int prv_refresh(const struct pbl_backlight *bl) {
+  if (bl->state->brightness != 0u) {
+    prv_apply(bl->state->brightness);
   }
+  return 0;
 }
+
+/* Continuous control: the duty register holds ten bits over a 0-100 input, so
+ * no two brightness values collapse onto the same output, and the default
+ * level mapping applies. */
+static const struct pbl_backlight_ops s_ops = {
+  .init = prv_init,
+  .set_brightness = prv_set_brightness,
+  .refresh = prv_refresh,
+};
+
+PBL_BACKLIGHT_STATE_DEFINE(pbl_backlight_esp32c3);
+const struct pbl_backlight pbl_backlight_esp32c3 =
+    PBL_BACKLIGHT_INIT(pbl_backlight_esp32c3, "backlight", nullptr, &s_ops);
+PBL_DEVICE_REGISTER(pbl_backlight_esp32c3, &pbl_backlight_esp32c3.dev);

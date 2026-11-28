@@ -184,7 +184,7 @@ uint32_t pbl_riscv_trap_c(uint32_t mcause, uint32_t *ctx) {
   if (sp < lo || sp > lo + next->stack_size) {
     g_riscv_bad_sp = sp;
     g_riscv_bad_thread = next;
-    KERNEL_ASSERT(false);
+    PBL_ASSERTN(false);
   }
   return sp;
 }

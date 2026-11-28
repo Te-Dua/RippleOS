@@ -16,7 +16,8 @@
 #include <kernel/pebble_tasks.h>
 #include <process_management/app_manager.h>
 #include <syscall/syscall.h>
-#include <system/passert.h>
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 #include <process_management/arm_thumb_interp.h>
 
 PBL_LOG_MODULE_DEFINE(service_evented_timer, CONFIG_SERVICE_EVENTED_TIMER_LOG_LEVEL);

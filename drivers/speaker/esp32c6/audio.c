@@ -14,7 +14,8 @@
 
 #include <pbl/drivers/audio_i2s/esp32c6_i2s.h>
 #include "pbl/kernel/mutex.h"
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 #include <string.h>
 

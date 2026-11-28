@@ -117,16 +117,12 @@ static const struct pbl_qmi8658 *s_dev;
 ////////////////////////////////////////////////////////////////////////////////
 
 static bool prv_write(uint8_t reg, uint8_t val) {
-  pbl_i2c_use(&s_dev->i2c);
-  const bool ret = pbl_i2c_write_register(&s_dev->i2c, reg, val) == 0;
-  pbl_i2c_release(&s_dev->i2c);
+  const bool ret = pbl_i2c_reg_write_byte(&s_dev->i2c, reg, val) == 0;
   return ret;
 }
 
 static bool prv_read(uint8_t reg, uint8_t *data, uint16_t len) {
-  pbl_i2c_use(&s_dev->i2c);
-  const bool ret = pbl_i2c_read_register_block(&s_dev->i2c, reg, len, data) == 0;
-  pbl_i2c_release(&s_dev->i2c);
+  const bool ret = pbl_i2c_burst_read(&s_dev->i2c, reg, data, len) == 0;
   return ret;
 }
 

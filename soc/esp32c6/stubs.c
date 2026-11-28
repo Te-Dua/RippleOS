@@ -8,7 +8,6 @@
 
 #include <stdint.h>
 
-#include <pbl/drivers/button.h>
 #include <pbl_arch_cycle.h>
 
 /* ── Cycle counter ──────────────────────────────────────────────── */

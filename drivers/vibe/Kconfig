@@ -20,6 +20,12 @@ rsource "Kconfig.aw8623x"
 rsource "Kconfig.drv2604"
 rsource "Kconfig.sim"
 
+config VIBE_NONE
+    bool "No motor"
+    help
+      The board has no vibration motor: patterns run but drive nothing.
+      With a speaker, notifications play their pattern as a chime instead.
+
 module = DRIVER_VIBE
 module-str = Vibration motor
 source "subsys/logging/Kconfig.template.log_level"

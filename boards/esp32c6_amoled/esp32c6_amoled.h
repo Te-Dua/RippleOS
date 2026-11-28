@@ -3,6 +3,9 @@
 
 #pragma once
 
+#include <pbl/device.h>
+#include <pbl/drivers/uart.h>
+
 #include <pbl/drivers/touch/ft3168/touch_sensor_definitions.h>
 
 // Core Devices' assigned Bluetooth SIG company identifier, carried in the
@@ -20,9 +23,9 @@ typedef struct {
   OutputConfig reset;
 } DisplayPins;
 
-extern UARTDevice * const DBG_UART;
-extern UARTDevice * const QEMU_UART;
-extern DisplayDevice *const DISPLAY;
+extern const struct pbl_uart *const DBG_UART;
+//! The AXP2101 rails the panel and touch controller run off.
+extern const struct pbl_device esp32c6_panel_rails;
 extern const DisplayPins *const DISPLAY_PINS;
 extern MicDevice * const MIC;
 extern const BoardConfigPower BOARD_CONFIG_POWER;

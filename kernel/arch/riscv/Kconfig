@@ -3,5 +3,7 @@
 
 config RISCV32
 	bool
+	select REQUIRES_ARM_TOOLCHAIN
 	help
-	  32-bit RISC-V core. Selected by the SoC.
+	  32-bit RISC-V core. Selected by the SoC. Apps stay ARM code, so the
+	  SDK is generated with the ARM toolchain.

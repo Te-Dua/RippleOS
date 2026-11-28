@@ -25,7 +25,8 @@
 #include "resource/resource_storage.h"
 #include "resource/resource_storage_file.h"
 #include <pbl/logging/logging.h>
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 #include <inttypes.h>
 #include <stddef.h>

@@ -328,7 +328,7 @@ void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
   }
 
   s_updating = false;
-  uccb();
+  uccb(true);
 }
 
 void display_update_boot_frame(uint8_t *framebuffer) {

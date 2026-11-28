@@ -31,12 +31,14 @@
  *     If the image lands shifted, this is the knob.
  */
 
-#include <pbl/drivers/display/display.h>
+#include <pbl/drivers/display.h>
+#include <pbl/drivers/display/co5300.h>
 
 #include "board/board.h"
 #include <pbl/drivers/gpio.h>
 #include <pbl/logging/logging.h>
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 #include <pbl/kernel/delay.h>
 #include <pbl/kernel/mutex.h>
 #include <pbl/kernel/sched.h>
@@ -46,6 +48,7 @@
 #include "esp32c6_regs.h"
 #include "esp32c6_sleep.h"
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -629,20 +632,7 @@ static void prv_panel_wake(uint8_t brightness) {
   prv_cmd(DCS_WRDISBV, &brightness, 1);
 }
 
-static void prv_stream_rows(NextRowCallback nrcb);
-
-static GBitmap s_wake_frame;
-static uint16_t s_wake_row;
-
-static bool prv_wake_frame_next_row(DisplayRow *row) {
-  if (s_wake_row >= PBL_DISPLAY_HEIGHT) {
-    return false;
-  }
-  row->address = s_wake_row;
-  row->data = (uint8_t *)s_wake_frame.addr + s_wake_row * s_wake_frame.row_size_bytes;
-  s_wake_row++;
-  return true;
-}
+static void prv_stream_rows(const uint8_t *data, uint32_t pitch, uint16_t y0, uint16_t y1);
 
 /*
  * At brightness 0 an AMOLED is black but still scanning, so the panel sleeps
@@ -673,15 +663,36 @@ void co5300_set_brightness(uint8_t brightness) {
     esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, true);
     s_panel_asleep = false;
     prv_panel_wake(0);
-    s_wake_frame = compositor_get_framebuffer_as_bitmap();
-    s_wake_row = 0;
-    prv_stream_rows(prv_wake_frame_next_row);
+    const GBitmap frame = compositor_get_framebuffer_as_bitmap();
+    prv_stream_rows(frame.addr, frame.row_size_bytes, 0, PBL_DISPLAY_HEIGHT - 1);
   }
   prv_cmd(DCS_WRDISBV, &brightness, 1);
   prv_unlock();
 }
 
-void display_init(void) {
+static int prv_clear(const struct pbl_display *disp) {
+  if (!s_initialized) {
+    return -ENODEV;
+  }
+  prv_lock();
+  prv_spi2_ensure_clocked();
+  prv_set_window(0, 0, PANEL_WIDTH - 1, PANEL_HEIGHT - 1);
+
+  static const uint8_t black[SPI2_CHUNK_BYTES] = {0};
+  prv_pixels_begin();
+  for (uint32_t sent = 0; sent < (uint32_t)PANEL_WIDTH * PANEL_HEIGHT * 2;
+       sent += sizeof(black)) {
+    prv_pixels_write(black, sizeof(black));
+    if (s_spi2_failed) {
+      break;
+    }
+  }
+  prv_pixels_end();
+  prv_unlock();
+  return s_spi2_failed ? -EIO : 0;
+}
+
+static int prv_init(const struct pbl_display *disp) {
   gpio_output_init(&DISPLAY_PINS->cs, GPIO_OType_PP);
   gpio_output_init(&DISPLAY_PINS->reset, GPIO_OType_PP);
 
@@ -717,104 +728,73 @@ void display_init(void) {
 
   if (s_spi2_failed) {
     PBL_LOG_ERR("CO5300 did not complete its init sequence");
-    return;
+    return -EIO;
   }
 
   s_initialized = true;
   esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, true);
-  display_clear();
+  return prv_clear(disp);
 }
 
-bool display_update_in_progress(void) { return false; }
-
-
-void display_clear(void) {
+static int prv_set_enabled(bool enabled) {
   if (!s_initialized) {
-    return;
-  }
-  prv_lock();
-  prv_spi2_ensure_clocked();
-  prv_set_window(0, 0, PANEL_WIDTH - 1, PANEL_HEIGHT - 1);
-
-  static const uint8_t black[SPI2_CHUNK_BYTES] = {0};
-  prv_pixels_begin();
-  for (uint32_t sent = 0; sent < (uint32_t)PANEL_WIDTH * PANEL_HEIGHT * 2;
-       sent += sizeof(black)) {
-    prv_pixels_write(black, sizeof(black));
-    if (s_spi2_failed) {
-      break;
-    }
-  }
-  prv_pixels_end();
-  prv_unlock();
-}
-
-
-void display_set_enabled(bool enabled) {
-  if (!s_initialized) {
-    return;
+    return -ENODEV;
   }
   prv_lock();
   prv_spi2_ensure_clocked();
   prv_cmd(enabled ? DCS_DISPON : DCS_DISPOFF, NULL, 0);
   prv_unlock();
+  return 0;
 }
 
-void display_set_rotated(bool rotated) { (void)rotated; }
+static int prv_enable(const struct pbl_display *disp) {
+  return prv_set_enabled(true);
+}
 
-void display_update(NextRowCallback nrcb, UpdateCompleteCallback uccb) {
-  if (s_initialized) {
-    prv_lock();
-    /* A sleeping panel drops the frame; the wake sends the current one. */
-    if (!s_panel_asleep) {
-      prv_stream_rows(nrcb);
-    }
+static int prv_disable(const struct pbl_display *disp) {
+  return prv_set_enabled(false);
+}
+
+static int prv_set_rotated(const struct pbl_display *disp, bool rotated) {
+  return rotated ? -ENOTSUP : 0;
+}
+
+/* Sent synchronously: the GDMA pass is the whole cost, and the class allows completing here. */
+static int prv_update(const struct pbl_display *disp, const struct pbl_display_buffer *buf,
+                      uint16_t y0, uint16_t y1) {
+  if (!s_initialized) {
+    return -ENODEV;
+  }
+  prv_lock();
+  /* A sleeping panel drops the frame; the wake sends the current one. */
+  if (s_panel_asleep) {
     prv_unlock();
+    return -EAGAIN;
   }
-  if (uccb) {
-    uccb();
-  }
+  prv_stream_rows(buf->data + (uint32_t)y0 * buf->pitch, buf->pitch, y0, y1);
+  prv_unlock();
+
+  pbl_display_complete(disp, s_spi2_failed ? -EIO : 0);
+  return 0;
 }
 
-static void prv_stream_rows(NextRowCallback nrcb) {
+static void prv_stream_rows(const uint8_t *data, uint32_t pitch, uint16_t y0, uint16_t y1) {
   prv_spi2_ensure_clocked();
 
   /* No intermediate framebuffer. The C3 driver's warning applies here with
    * more force: a 205x251 staging buffer would be 51 KiB against a kernel
    * heap that has to fit in what is left of 512 KiB. */
-  static uint8_t row_buf[PBL_DISPLAY_WIDTH];
   /* One expanded line of the visible block in RGB565, sent twice per
    * framebuffer row -- the vertical half of the 2x2 doubling. Held as words so
    * it is word-aligned for the FIFO copy and takes one store per pixel. */
   static uint32_t line_buf[PBL_DISPLAY_WIDTH];
 
-  DisplayRow row_info;
-  int next_addr = -1;
-  bool stream_open = false;
+  /* The rows are contiguous, so one window covers them. */
+  prv_set_window(PANEL_VIS_DX, (uint16_t)(PANEL_VIS_DY + y0 * 2), PANEL_VIS_DX + PANEL_VIS_WIDTH - 1,
+                 PANEL_VIS_DY + PANEL_VIS_HEIGHT - 1);
+  prv_pixels_begin();
 
-  for (int row = 0; row < PBL_DISPLAY_HEIGHT; row++) {
-    row_info.address = (uint16_t)row;
-    row_info.data = row_buf;
-    if (!nrcb(&row_info)) {
-      break;
-    }
-
-    /* Open a new window at the start of each contiguous run, not once per
-     * frame: the compositor hands over only its dirty rows, and a partial
-     * update written from zero would land at the top of the panel. */
-    if ((int)row_info.address != next_addr) {
-      if (stream_open) {
-        prv_pixels_end();
-      }
-      const uint16_t y0 = (uint16_t)(PANEL_VIS_DY + row_info.address * 2);
-      prv_set_window(PANEL_VIS_DX, y0, PANEL_VIS_DX + PANEL_VIS_WIDTH - 1,
-                     PANEL_VIS_DY + PANEL_VIS_HEIGHT - 1);
-      prv_pixels_begin();
-      stream_open = true;
-    }
-    next_addr = (int)row_info.address + 1;
-
-    const uint8_t *data = row_info.data;
+  for (uint32_t row = y0; row <= y1; row++, data += pitch) {
     for (int x = 0; x < PBL_DISPLAY_WIDTH; x++) {
       line_buf[x] = s_lut_x2[data[x]];
     }
@@ -828,9 +808,7 @@ static void prv_stream_rows(NextRowCallback nrcb) {
     }
   }
 
-  if (stream_open) {
-    prv_pixels_end();
-  }
+  prv_pixels_end();
 }
 
 void display_update_boot_frame(uint8_t *framebuffer) {
@@ -863,3 +841,19 @@ void display_update_boot_frame(uint8_t *framebuffer) {
   }
   prv_pixels_end();
 }
+
+static const struct pbl_display_ops s_ops = {
+  .init = prv_init,
+  .enable = prv_enable,
+  .disable = prv_disable,
+  .set_rotated = prv_set_rotated,
+  .update = prv_update,
+  .clear = prv_clear,
+};
+
+PBL_DISPLAY_STATE_DEFINE(pbl_display_co5300);
+const struct pbl_display pbl_display_co5300 =
+    PBL_DISPLAY_INIT(pbl_display_co5300, "display", &s_ops,
+                     PBL_DEVICE_DEPS(&esp32c6_panel_rails), PBL_DISPLAY_WIDTH,
+                     PBL_DISPLAY_HEIGHT, PBL_DISPLAY_FORMAT_ARGB2222, false);
+PBL_DEVICE_REGISTER(pbl_display_co5300, &pbl_display_co5300.dev);

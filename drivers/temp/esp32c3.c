@@ -14,6 +14,7 @@
  */
 
 #include <pbl/drivers/temperature.h>
+#include <pbl/drivers/temperature/esp32.h>
 
 #include <pbl/kernel/delay.h>
 
@@ -48,7 +49,7 @@
 /* The sensor needs to settle after power up before the first reading. */
 #define TSENS_SETTLE_US 300
 
-void temperature_init(void) {
+static int prv_init(const struct pbl_temp *temp) {
   SYSTEM_PERIP_CLK_EN1 |= SYSTEM_TSENS_BIT;
   SYSTEM_PERIP_RST_EN1 &= ~SYSTEM_TSENS_BIT;
 
@@ -60,11 +61,25 @@ void temperature_init(void) {
   APB_TSENS_CTRL = ctrl;
 
   pbl_busy_wait_us(TSENS_SETTLE_US);
+
+  return 0;
 }
 
-int32_t temperature_read(void) {
+static int prv_read(const struct pbl_temp *temp, int32_t *millicelsius) {
   /* Left powered, so the reading is always current. */
   int32_t raw = (int32_t)(APB_TSENS_CTRL & TSENS_OUT_MASK);
 
-  return (TSENS_ADC_FACTOR * raw - TSENS_OFFSET_FACTOR) / 10;
+  *millicelsius = (TSENS_ADC_FACTOR * raw - TSENS_OFFSET_FACTOR) / 10;
+
+  return 0;
 }
+
+static const struct pbl_temp_ops s_ops = {
+  .init = prv_init,
+  .read = prv_read,
+};
+
+PBL_TEMP_STATE_DEFINE(pbl_temp_esp32c3);
+const struct pbl_temp pbl_temp_esp32c3 =
+    PBL_TEMP_INIT(pbl_temp_esp32c3, "temp", nullptr, nullptr, &s_ops);
+PBL_DEVICE_REGISTER(pbl_temp_esp32c3, &pbl_temp_esp32c3.dev);

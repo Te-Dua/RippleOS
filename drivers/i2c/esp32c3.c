@@ -13,10 +13,13 @@
  * Clock: SYSTEM_PERIP_CLK_EN0 bit 7
  */
 
+#include <errno.h>
+
 #include <pbl/drivers/i2c/esp32c3.h>
 #include <pbl/util/misc.h>
 
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 #include <pbl/logging/logging.h>
 
 
@@ -239,12 +242,7 @@ static void prv_disable(const struct pbl_i2c_bus *bus) {
   /* Keep clock on — no deep sleep management on ESP32-C3 yet */
 }
 
-static bool prv_is_busy(const struct pbl_i2c_bus *bus) {
-  (void)bus;
-  return (I2C_SR & (1 << 4)) != 0;  /* I2C_BUS_BUSY bit */
-}
-
-static void prv_abort_transfer(const struct pbl_i2c_bus *bus) {
+static void prv_abort(const struct pbl_i2c_bus *bus) {
   /* Reset the FSM */
   I2C_CTR |= CTR_FSM_RST;
   for (volatile int i = 0; i < 100; i++) {}
@@ -260,12 +258,75 @@ static void prv_abort_transfer(const struct pbl_i2c_bus *bus) {
   /* Re-sync */
   I2C_CTR = CTR_MS_MODE | CTR_SDA_FORCE_OUT | CTR_SCL_FORCE_OUT | CTR_CLK_EN;
   I2C_CTR |= CTR_CONF_UPGATE;
-
 }
 
-static void prv_start_transfer(const struct pbl_i2c_bus *bus) {
-  const struct pbl_i2c_transfer *transfer = &bus->state->transfer;
-  uint8_t addr_byte;
+#define I2C_NUM_CMDS  8
+#define I2C_FIFO_SIZE 32
+
+/* The messages in flight; their read buffers are filled from the RX FIFO on completion. */
+static struct pbl_i2c_msg *s_msgs;
+static uint8_t s_num_msgs;
+
+/*
+ * The controller runs a list of up to eight commands, fed from 32-byte FIFOs. Each message that
+ * is not a continuation opens with a (repeated) START and the address byte; a read NACKs its last
+ * byte, and the list ends with a STOP. Anything that does not fit is refused rather than cut.
+ */
+static int prv_start(const struct pbl_i2c_bus *bus, uint16_t addr, struct pbl_i2c_msg *msgs,
+                     uint8_t num_msgs) {
+  uint32_t cmds[I2C_NUM_CMDS];
+  uint8_t tx[I2C_FIFO_SIZE];
+  uint32_t num_cmds = 0U;
+  uint32_t tx_len = 0U;
+  uint32_t rx_len = 0U;
+
+  for (uint8_t i = 0U; i < num_msgs; i++) {
+    const struct pbl_i2c_msg *msg = &msgs[i];
+    const bool read = (msg->flags & PBL_I2C_MSG_READ) != 0U;
+    const bool cont = (i > 0U) && (msg->flags & PBL_I2C_MSG_NOSTART) != 0U;
+
+    if (cont && (read || (msgs[i - 1U].flags & PBL_I2C_MSG_READ) != 0U)) {
+      return -ENOTSUP;
+    }
+
+    if (!cont) {
+      if (num_cmds + 2U > I2C_NUM_CMDS || tx_len + 1U > I2C_FIFO_SIZE) {
+        return -ENOTSUP;
+      }
+      cmds[num_cmds++] = CMD_RSTART;
+      tx[tx_len++] = (uint8_t)((addr << 1) | (read ? 1U : 0U));
+      cmds[num_cmds++] = CMD_WRITE | CMD_ACK_CHECK_EN | 1U;
+    }
+
+    if (read) {
+      if (msg->len == 0U || rx_len + msg->len > I2C_FIFO_SIZE ||
+          num_cmds + ((msg->len > 1U) ? 2U : 1U) > I2C_NUM_CMDS) {
+        return -ENOTSUP;
+      }
+      if (msg->len > 1U) {
+        cmds[num_cmds++] = CMD_READ | CMD_ACK_VALUE_ACK | (msg->len - 1U);
+      }
+      cmds[num_cmds++] = CMD_READ | CMD_ACK_VALUE_NACK | 1U;
+      rx_len += msg->len;
+    } else if (msg->len > 0U) {
+      if (tx_len + msg->len > I2C_FIFO_SIZE) {
+        return -ENOTSUP;
+      }
+      for (uint32_t j = 0U; j < msg->len; j++) {
+        tx[tx_len++] = msg->buf[j];
+      }
+      /* The bytes join the write that sent the address, or the previous data */
+      cmds[num_cmds - 1U] += msg->len;
+    }
+  }
+
+  if (num_cmds + 1U > I2C_NUM_CMDS) {
+    return -ENOTSUP;
+  }
+  cmds[num_cmds++] = CMD_STOP;
+
+  s_msgs = msgs;
+  s_num_msgs = num_msgs;
 
   /* Reset FIFOs */
   I2C_FIFO_CONF = (1 << 12) | (1 << 13);
@@ -274,89 +335,11 @@ static void prv_start_transfer(const struct pbl_i2c_bus *bus) {
   /* Clear all interrupts */
   I2C_INT_CLR = INT_ALL;
 
-  if (transfer->with_reg) {
-    if (transfer->dir == PBL_I2C_READ) {
-      /*
-       * Write register address, then restart and read data:
-       * CMD0: RSTART
-       * CMD1: WRITE 2 bytes (addr+W, reg_addr) — ack_check_en=1
-       * CMD2: RSTART
-       * CMD3: WRITE 1 byte (addr+R) — ack_check_en=1
-       * CMD4: READ (size-1) bytes — ACK
-       * CMD5: READ 1 byte — NACK
-       * CMD6: STOP
-       */
-      addr_byte = (uint8_t)(transfer->addr << 1);
-
-      /* Write addr+W and register address into TX FIFO */
-      I2C_DATA = addr_byte;           /* addr + W (bit0=0) */
-      I2C_DATA = transfer->reg;
-
-      I2C_COMD(0) = CMD_RSTART;
-      I2C_COMD(1) = CMD_WRITE | CMD_ACK_CHECK_EN | 2;
-      I2C_COMD(2) = CMD_RSTART;
-
-      /* Write addr+R into TX FIFO */
-      I2C_DATA = addr_byte | 1;       /* addr + R (bit0=1) */
-
-      I2C_COMD(3) = CMD_WRITE | CMD_ACK_CHECK_EN | 1;
-
-      if (transfer->size > 1) {
-        I2C_COMD(4) = CMD_READ | CMD_ACK_VALUE_ACK | (transfer->size - 1);
-        I2C_COMD(5) = CMD_READ | CMD_ACK_VALUE_NACK | 1;
-        I2C_COMD(6) = CMD_STOP;
-      } else {
-        I2C_COMD(4) = CMD_READ | CMD_ACK_VALUE_NACK | 1;
-        I2C_COMD(5) = CMD_STOP;
-      }
-    } else {
-      /*
-       * Write register address + data:
-       * CMD0: RSTART
-       * CMD1: WRITE (1 + 1 + size) bytes — addr+W, reg_addr, data...
-       * CMD2: STOP
-       */
-      addr_byte = (uint8_t)(transfer->addr << 1);
-
-      /* Fill TX FIFO: addr+W, register, data */
-      I2C_DATA = addr_byte;
-      I2C_DATA = transfer->reg;
-      for (uint32_t i = 0; i < transfer->size && i < 30; i++) {
-        I2C_DATA = transfer->data[i];
-      }
-
-      I2C_COMD(0) = CMD_RSTART;
-      I2C_COMD(1) = CMD_WRITE | CMD_ACK_CHECK_EN | (2 + transfer->size);
-      I2C_COMD(2) = CMD_STOP;
-    }
-  } else {
-    /* NoRegisterAddress */
-    addr_byte = (uint8_t)(transfer->addr << 1);
-
-    if (transfer->dir == PBL_I2C_READ) {
-      I2C_DATA = addr_byte | 1;
-
-      I2C_COMD(0) = CMD_RSTART;
-      I2C_COMD(1) = CMD_WRITE | CMD_ACK_CHECK_EN | 1;
-
-      if (transfer->size > 1) {
-        I2C_COMD(2) = CMD_READ | CMD_ACK_VALUE_ACK | (transfer->size - 1);
-        I2C_COMD(3) = CMD_READ | CMD_ACK_VALUE_NACK | 1;
-        I2C_COMD(4) = CMD_STOP;
-      } else {
-        I2C_COMD(2) = CMD_READ | CMD_ACK_VALUE_NACK | 1;
-        I2C_COMD(3) = CMD_STOP;
-      }
-    } else {
-      I2C_DATA = addr_byte;
-      for (uint32_t i = 0; i < transfer->size && i < 31; i++) {
-        I2C_DATA = transfer->data[i];
-      }
-
-      I2C_COMD(0) = CMD_RSTART;
-      I2C_COMD(1) = CMD_WRITE | CMD_ACK_CHECK_EN | (1 + transfer->size);
-      I2C_COMD(2) = CMD_STOP;
-    }
+  for (uint32_t i = 0U; i < tx_len; i++) {
+    I2C_DATA = tx[i];
+  }
+  for (uint32_t i = 0U; i < num_cmds; i++) {
+    I2C_COMD(i) = cmds[i];
   }
 
   /* Synchronize configuration */
@@ -367,11 +350,38 @@ static void prv_start_transfer(const struct pbl_i2c_bus *bus) {
 
   /* Start transfer */
   I2C_CTR |= CTR_TRANS_START;
+
+  return 0;
+}
+
+/* The status the interrupt reports, as an errno; fills the read messages on success. */
+static int prv_finish(uint32_t status) {
+  if (status & INT_NACK) {
+    return -ENXIO;
+  }
+  if (status & INT_TIME_OUT) {
+    return -ETIMEDOUT;
+  }
+  if (status & INT_ARB_LOST) {
+    return -EIO;
+  }
+  if ((status & INT_TRANS_COMPLETE) == 0U) {
+    return -EIO;
+  }
+
+  /* Hand the RX FIFO out to the read messages, in order */
+  for (uint8_t i = 0U; i < s_num_msgs; i++) {
+    if ((s_msgs[i].flags & PBL_I2C_MSG_READ) != 0U) {
+      for (uint32_t j = 0U; j < s_msgs[i].len; j++) {
+        s_msgs[i].buf[j] = (uint8_t)(I2C_DATA & 0xFF);
+      }
+    }
+  }
+  return 0;
 }
 
 void pbl_i2c_esp32c3_irq_handler(const struct pbl_i2c_bus *bus) {
   uint32_t status = I2C_INT_STATUS;
-  enum pbl_i2c_event event;
 
   /* Clear all pending interrupts */
   I2C_INT_CLR = INT_ALL;
@@ -380,34 +390,23 @@ void pbl_i2c_esp32c3_irq_handler(const struct pbl_i2c_bus *bus) {
   /* Clear the CPU interrupt pending bit */
   CPU_INT_CLEAR_REG = (1u << prv_i2c(bus)->cpu_int_line);
 
-  if (status & INT_NACK) {
-    event = PBL_I2C_EVENT_ERROR;
-  } else if (status & (INT_TIME_OUT | INT_ARB_LOST)) {
-    event = PBL_I2C_EVENT_ERROR;
-  } else if (status & INT_TRANS_COMPLETE) {
-    /* Read received data from RX FIFO if this was a read transfer */
-    const struct pbl_i2c_transfer *transfer = &bus->state->transfer;
-    if (transfer->dir == PBL_I2C_READ) {
-      for (uint32_t i = 0; i < transfer->size; i++) {
-        transfer->data[i] = (uint8_t)(I2C_DATA & 0xFF);
-      }
-    }
-    event = PBL_I2C_EVENT_COMPLETE;
-  } else {
-    event = PBL_I2C_EVENT_ERROR;
+  const int ret = prv_finish(status);
+  if (ret != 0) {
+    /* A NACK halts the state machine without a STOP, and the next transfer
+     * would start from there: reset it, as the I2C core only aborts on a
+     * timeout. */
+    prv_abort(bus);
   }
-
 
   // The switch, if one is due, is requested by whatever this woke and taken
   // on the way out of the trap.
-  pbl_i2c_bus_event(bus, event);
+  pbl_i2c_bus_complete(bus, ret);
 }
 
 const struct pbl_i2c_bus_ops pbl_i2c_esp32c3_ops = {
   .init = prv_init,
   .enable = prv_enable,
   .disable = prv_disable,
-  .is_busy = prv_is_busy,
-  .start_transfer = prv_start_transfer,
-  .abort_transfer = prv_abort_transfer,
+  .start = prv_start,
+  .abort = prv_abort,
 };

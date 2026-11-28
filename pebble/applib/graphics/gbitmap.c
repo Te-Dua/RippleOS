@@ -16,6 +16,7 @@
 
 #include <applib/applib_malloc.auto.h>
 #include <applib/applib_resource_private.h>
+#include <applib/graphics/framebuffer.h>
 #include <applib/graphics/graphics.h>
 #include <process_state/app_state/app_state.h>
 #include <syscall/syscall.h>
@@ -221,20 +222,21 @@ static GColor *prv_allocate_palette(GBitmapFormat format) {
    (size).h == PBL_DISPLAY_HEIGHT)
 
 #if PBL_ROUND
-//! The per-row table a circular bitmap of this size needs, or nullptr if the display has none.
-//! Besides the panel's own size that includes the legacy 3x screen, which a Chalk app on a larger
-//! round panel allocates against.
-static const void *prv_circular_row_infos(GSize size, GBitmapFormat format) {
-  if (format != GBitmapFormat8BitCircular) {
-    return nullptr;
-  }
-  if ((size.w == DISP_COLS) && (size.h == DISP_ROWS)) {
-    return g_gbitmap_data_row_infos;
-  }
-  if ((size.w == LEGACY_3X_DISP_COLS) && (size.h == LEGACY_3X_DISP_ROWS)) {
+//! The per-row table a circular bitmap of this size needs, or nullptr for one laid out as the
+//! display's rows. Besides the panel's own size that includes the legacy 3x screen, which a Chalk
+//! app on a larger round panel allocates against.
+static const GBitmapDataRowInfoInternal *prv_circular_row_infos(GSize size, GBitmapFormat format) {
+  if ((format == GBitmapFormat8BitCircular) && (size.w == LEGACY_3X_DISP_COLS) &&
+      (size.h == LEGACY_3X_DISP_ROWS) && !BITMAP_FORMAT_IS_CIRCULAR_FULL_SCREEN(size, format)) {
     return g_gbitmap_legacy_3x_data_row_infos;
   }
   return nullptr;
+}
+
+//! Whether a circular bitmap of this size can be made: the display's, or the legacy 3x screen.
+static bool prv_circular_size_supported(GSize size, GBitmapFormat format) {
+  return BITMAP_FORMAT_IS_CIRCULAR_FULL_SCREEN(size, format) ||
+         (prv_circular_row_infos(size, format) != nullptr);
 }
 #endif
 
@@ -244,7 +246,7 @@ PBL_T_STATIC size_t prv_gbitmap_size_for_data(GSize size, GBitmapFormat format) 
     return DISPLAY_FRAMEBUFFER_BYTES;
   }
   if (prv_circular_row_infos(size, format)) {
-    // The legacy table addresses row y at y * width, so the buffer is that dense.
+    // The packed legacy rows, with their padding, fit in a rectangle of the same size.
     return (size_t)size.w * (size_t)size.h;
   }
 #endif
@@ -310,7 +312,7 @@ static bool prv_platform_supports_format(GSize size, GBitmapFormat format) {
     case GBitmapFormat4BitPalette:
       return true;
     case GBitmapFormat8BitCircular:
-      return prv_circular_row_infos(size, format) != nullptr;
+      return prv_circular_size_supported(size, format);
 #endif
     default:
       return false;

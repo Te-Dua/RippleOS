@@ -40,7 +40,8 @@
 
 #include "pbl/mcu/interrupts.h"
 #include <pbl/logging/logging.h>
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 /* INTERRUPT_CORE0: source map, one word per source. */
 #define INTMTX_SRC_MAP(src) ESP32C6_REG32(ESP32C6_INTMTX_BASE + (src) * 4)

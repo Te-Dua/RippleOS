@@ -10,7 +10,8 @@
 #include <pbl/drivers/gpio.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/rtc.h>
-#include <pbl/drivers/touch/touch_sensor.h>
+#include <pbl/drivers/touch.h>
+#include <pbl/drivers/touch/cst816_esp32c3/cst816.h>
 #include "pbl/services/light.h"
 #include "kernel/events.h"
 #include <pbl/kernel/delay.h>
@@ -23,7 +24,10 @@
 #include <pbl/logging/logging.h>
 #include "pbl/util/math.h"
 #include "process_management/arm_thumb_interp.h"
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
+
+#include <errno.h>
 
 
 PBL_LOG_MODULE_DEFINE(driver_touch_cst816, CONFIG_DRIVER_TOUCH_LOG_LEVEL);
@@ -145,24 +149,20 @@ static RegularTimerInfo s_watchdog_timer = {
 
 static bool prv_read_data(uint8_t register_address, uint8_t *result, uint16_t size) {
   pbl_mutex_lock(&s_i2c_lock, PBL_FOREVER);
-  pbl_i2c_use(CST816->i2c);
-  bool rv = pbl_i2c_write_block(CST816->i2c, 1, &register_address) == 0;
+  bool rv = pbl_i2c_write(CST816->i2c, &register_address, 1) == 0;
   if (rv) {
-    rv = pbl_i2c_read_block(CST816->i2c, size, result) == 0;
+    rv = pbl_i2c_read(CST816->i2c, result, size) == 0;
   }
-  pbl_i2c_release(CST816->i2c);
   pbl_mutex_unlock(&s_i2c_lock);
   return rv;
 }
 
 static bool prv_write_data(uint8_t register_address, const uint8_t *datum, uint16_t size) {
   pbl_mutex_lock(&s_i2c_lock, PBL_FOREVER);
-  pbl_i2c_use(CST816->i2c);
   uint8_t data[size + 1];
   data[0] = register_address;
   memcpy(&data[1], datum, size);
-  bool rv = pbl_i2c_write_block(CST816->i2c, size + 1, data) == 0;
-  pbl_i2c_release(CST816->i2c);
+  bool rv = pbl_i2c_write(CST816->i2c, data, size + 1) == 0;
   pbl_mutex_unlock(&s_i2c_lock);
   return rv;
 }
@@ -185,7 +185,9 @@ static void cst816_hw_reset(void) {
   pbl_mutex_unlock(&s_i2c_lock);
 }
 
-void touch_sensor_init(void) {
+static void prv_set_enabled(bool enabled);
+
+static int prv_init(const struct pbl_touch *touch) {
   uint8_t chip_id;
   uint8_t fw_version;
   bool rv;
@@ -199,13 +201,13 @@ void touch_sensor_init(void) {
   rv = prv_read_data(CST816_CHIP_ID_REG, &chip_id, 1);
   if (!rv) {
     PBL_LOG_ERR("Could not read CST816 chip ID");
-    return;
+    return -ENODEV;
   }
 
   rv = prv_read_data(CST816_FW_VERSION_REG, &fw_version, 1);
   if (!rv) {
     PBL_LOG_ERR("Could not read CST816 firmware version");
-    return;
+    return -ENODEV;
   }
 
   PBL_LOG_DBG("CST816 firmware: 0x%02X", fw_version);
@@ -213,7 +215,8 @@ void touch_sensor_init(void) {
   // initialize exti
   exti_configure_pin(CST816->int_exti, ExtiTrigger_Falling, prv_exti_cb);
 
-  touch_sensor_set_enabled(false);
+  prv_set_enabled(false);
+  return 0;
 }
 
 
@@ -290,7 +293,7 @@ static void prv_process_pending_messages(void* context) {
     PBL_LOG_ERR("Failed to read gesture ID, trying to recover");
     touch_handle_update(TouchState_FingerUp, 0, 0);
     exti_disable(CST816->int_exti);
-    touch_sensor_set_enabled(true);
+    prv_set_enabled(true);
     return;
   }
 
@@ -300,7 +303,7 @@ static void prv_process_pending_messages(void* context) {
     PBL_LOG_ERR("Failed to read touch data, trying to recover");
     touch_handle_update(TouchState_FingerUp, 0, 0);
     exti_disable(CST816->int_exti);
-    touch_sensor_set_enabled(true);
+    prv_set_enabled(true);
     return;
   }
 
@@ -464,7 +467,7 @@ static void prv_watchdog_cb(void *data) {
   system_task_add_callback(prv_idle_reset_worker, NULL);
 }
 
-void touch_sensor_set_enabled(bool enabled) {
+static void prv_set_enabled(bool enabled) {
 #ifdef CONFIG_TOUCH_ALWAYS_ON
   /* Where touch doubles as the button input it must stay powered. The service
    * layer disables it whenever no app subscribes to touch events -- the
@@ -509,3 +512,25 @@ void touch_sensor_set_enabled(bool enabled) {
     exti_disable(CST816->int_exti);
   }
 }
+
+static int prv_enable(const struct pbl_touch *touch) {
+  prv_set_enabled(true);
+  return 0;
+}
+
+static int prv_disable(const struct pbl_touch *touch) {
+  prv_set_enabled(false);
+  return 0;
+}
+
+static const struct pbl_touch_ops s_ops = {
+  .init = prv_init,
+  .enable = prv_enable,
+  .disable = prv_disable,
+};
+
+/* Samples go straight to the touch service, so the class properties stay at their defaults. */
+PBL_TOUCH_STATE_DEFINE(pbl_touch_cst816_esp32c3);
+const struct pbl_touch pbl_touch_cst816_esp32c3 =
+    PBL_TOUCH_INIT(pbl_touch_cst816_esp32c3, "touch", &esp32c3_i2c0.bus.dev, &s_ops);
+PBL_DEVICE_REGISTER(pbl_touch_cst816_esp32c3, &pbl_touch_cst816_esp32c3.dev);

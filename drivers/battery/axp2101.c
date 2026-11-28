@@ -60,7 +60,8 @@
 #include "board/board.h"
 #include <pbl/drivers/i2c.h>
 #include <pbl/logging/logging.h>
-#include "system/passert.h"
+#include <pbl/kernel/assert.h>
+#include <pbl/kernel/fatal.h>
 
 #include <stdint.h>
 
@@ -146,24 +147,20 @@
 
 static bool prv_read_reg(uint8_t reg, uint8_t *value) {
   const struct pbl_i2c_dev *port = AXP2101->i2c;
-  pbl_i2c_use(port);
-  bool rv = (pbl_i2c_write_block(port, 1, &reg) == 0);
+  bool rv = (pbl_i2c_write(port, &reg, 1) == 0);
   if (rv) {
-    rv = (pbl_i2c_read_block(port, 1, value) == 0);
+    rv = (pbl_i2c_read(port, value, 1) == 0);
   }
-  pbl_i2c_release(port);
   return rv;
 }
 
 static bool prv_read_reg16(uint8_t reg, uint16_t *value) {
   const struct pbl_i2c_dev *port = AXP2101->i2c;
   uint8_t buf[2] = {0};
-  pbl_i2c_use(port);
-  bool rv = (pbl_i2c_write_block(port, 1, &reg) == 0);
+  bool rv = (pbl_i2c_write(port, &reg, 1) == 0);
   if (rv) {
-    rv = (pbl_i2c_read_block(port, sizeof(buf), buf) == 0);
+    rv = (pbl_i2c_read(port, buf, sizeof(buf)) == 0);
   }
-  pbl_i2c_release(port);
   if (rv) {
     *value = ((uint16_t)buf[0] << 8) | buf[1];
   }
@@ -173,9 +170,7 @@ static bool prv_read_reg16(uint8_t reg, uint16_t *value) {
 static bool prv_write_reg(uint8_t reg, uint8_t value) {
   const struct pbl_i2c_dev *port = AXP2101->i2c;
   uint8_t buf[2] = { reg, value };
-  pbl_i2c_use(port);
-  bool rv = (pbl_i2c_write_block(port, sizeof(buf), buf) == 0);
-  pbl_i2c_release(port);
+  bool rv = (pbl_i2c_write(port, buf, sizeof(buf)) == 0);
   return rv;
 }
 

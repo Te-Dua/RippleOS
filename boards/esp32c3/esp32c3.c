@@ -5,11 +5,16 @@
 #include "console/dbgserial.h"
 #include "pbl/services/regular_timer.h"
 
-#include <pbl/drivers/uart/qemu.h>
 #include <pbl/drivers/speaker/qemu/audio.h>
 #include <pbl/drivers/mic/qemu/mic_definitions.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/drivers/ambient/posix.h>
+#include <pbl/drivers/uart/esp32_usj.h>
+#include <pbl/drivers/display/gc9a01_esp32c3.h>
+#include <pbl/drivers/touch/cst816_esp32c3/cst816.h>
+#include <pbl/drivers/backlight/esp32c3.h>
+#include <pbl/drivers/temperature/esp32.h>
+#include <pbl/drivers/vibe/none.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/i2c/esp32c3.h>
 #include <pbl/drivers/imu/posix.h>
@@ -22,40 +27,11 @@
 // Debug console over the USB Serial/JTAG controller. UART0 (GPIO20/21) is
 // only broken out on the JST header, so the USB connector is the console the
 // board actually offers.
-static UARTDeviceState s_dbg_uart_state = {};
+PBL_UART_ESP32_USJ_DEFINE(s_usj, "usj", 0x60043000);
 
-static struct UARTDevice DBG_UART_DEVICE = {
-  .state = &s_dbg_uart_state,
-  .base_addr = 0x60043000,  /* ESP32-C3 USB Serial/JTAG */
-  .irqn = UART2_IRQn,
-};
+const struct pbl_uart *const DBG_UART = &s_usj.uart;
 
-UARTDevice *const DBG_UART = (UARTDevice *)&DBG_UART_DEVICE;
-
-// Second UART reference (reuse UART0 — ESP32-C3 only has 2 UARTs)
-static UARTDeviceState s_qemu_uart_state = {};
-
-static struct UARTDevice QEMU_UART_DEVICE = {
-  .state = &s_qemu_uart_state,
-  .base_addr = 0x60000000,  /* Same UART0 */
-  .irqn = UART1_IRQn,
-};
-
-UARTDevice *const QEMU_UART = (UARTDevice *)&QEMU_UART_DEVICE;
-
-// Display device — GC9A01 round LCD via SPI
-// The actual display device struct is defined by the GC9A01 driver.
-// Use a simple stub here; the driver manages SPI pins internally.
-static QemuDisplayDevice s_display = {
-  .base_addr = 0,
-  .fb_addr = 0,
-  .width = 240,
-  .height = 240,
-  .bpp = 8,
-  .irqn = DISPLAY_IRQn,
-};
-
-DisplayDevice *const DISPLAY = &s_display;
+const struct pbl_display *const DISPLAY = &pbl_display_gc9a01;
 
 const BoardConfigPower BOARD_CONFIG_POWER = {
   .low_power_threshold = 2U,
@@ -113,13 +89,13 @@ MicDevice *const MIC = &MIC_DEVICE;
 
 // ── I2C bus (I2C_EXT0 → CST816D touch controller) ─────────────────
 
-PBL_I2C_ESP32C3_DEFINE(s_i2c0, "i2c0", 4 /* SDA */, 5 /* SCL */, 8 /* CPU line */, 1);
+PBL_I2C_ESP32C3_DEFINE(esp32c3_i2c0, "i2c0", 4 /* SDA */, 5 /* SCL */, 8 /* CPU line */, 1);
 
-static const struct pbl_i2c_dev s_i2c_cst816 = PBL_I2C_DEV(&s_i2c0.bus, 0x15);
+static const struct pbl_i2c_dev s_i2c_cst816 = PBL_I2C_DEV(&esp32c3_i2c0.bus, 0x15);
 
 /* C handler called from the I2C CPU line's trap trampoline. */
 void esp32c3_i2c_isr(void) {
-  pbl_i2c_esp32c3_irq_handler(&s_i2c0.bus);
+  pbl_i2c_esp32c3_irq_handler(&esp32c3_i2c0.bus);
 }
 
 // ── CST816D touch sensor ───────────────────────────────────────────
@@ -303,3 +279,12 @@ void board_launcher_post_init(void) {
 const struct pbl_accel *const ACCEL = POSIX_ACCEL;
 
 const struct pbl_als *const ALS = POSIX_ALS;
+
+const struct pbl_backlight *const BACKLIGHT = &pbl_backlight_esp32c3;
+
+const struct pbl_touch *const TOUCH = &pbl_touch_cst816_esp32c3;
+
+const struct pbl_temp *const DIE_TEMP = &pbl_temp_esp32c3;
+
+/* No motor. */
+const struct pbl_vibe *const VIBE = NONE_VIBE;
