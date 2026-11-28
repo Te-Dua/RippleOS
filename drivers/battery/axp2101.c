@@ -111,8 +111,9 @@
 
 /* The fuel gauge's state of charge, in percent. Confirmed: Waveshare's own
  * firmware for this board reads exactly this register, and reads it without
- * enabling anything first. The gauge runs off the part's default model until a
- * battery model is programmed, so treat the reading as approximate. */
+ * enabling anything first. Only recorded in the probe: the gauge runs off the
+ * part's default battery model, which reads high mid-range and then jumps on
+ * this cell, so the percentage comes from the measured voltage curve. */
 #define AXP2101_BAT_PERCENT         0xA4
 
 /*
@@ -331,25 +332,6 @@ int battery_get_millivolts(void) {
   }
 
   return mv;
-}
-
-int battery_get_percent(void) {
-  /*
-   * Validate the gauge reading itself rather than gating on a battery-present
-   * bit. Which bit of 0x00 reports a cell has not been confirmed on this part,
-   * and guessing it wrong fails closed: every call returns -1 and the service
-   * silently falls back to the voltage curve, which is the behaviour this is
-   * meant to replace.
-   *
-   * 0 is treated as "no reading" instead of 0%. With no cell fitted the gauge
-   * reports zero, and a cell genuinely at 0% would have browned the board out
-   * long before, so the ambiguity only ever resolves one way in practice.
-   */
-  uint8_t pct = 0;
-  if (!prv_read_reg(AXP2101_BAT_PERCENT, &pct) || pct == 0 || pct > 100) {
-    return -1;
-  }
-  return pct;
 }
 
 bool battery_is_usb_connected_impl(void) {

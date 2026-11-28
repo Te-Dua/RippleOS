@@ -12,7 +12,6 @@ config BATTERY_SIMPLE
 config BATTERY_AXP2101
     bool "X-Powers AXP2101 PMU"
     default y if SOC_ESP32C6
-    select BATTERY_HAS_SOC
     help
       Battery voltage, charge state and USB presence from the AXP2101 over
       I2C. The part has a real battery ADC, so none of the esp32c3
