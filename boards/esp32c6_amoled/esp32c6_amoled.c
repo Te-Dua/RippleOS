@@ -23,6 +23,7 @@
 #include <pbl/drivers/battery/axp2101.h>
 #include <pbl/drivers/imu/posix.h>
 #include <pbl/logging/logging.h>
+#include "esp32c6_intr.h"
 #include "kernel/fault_handling.h"
 #include "pbl/services/bluetooth/bluetooth_ctl.h"
 #include "pbl/services/light.h"
@@ -207,9 +208,20 @@ static void prv_console_flush_cb(void *data) {
   dbgserial_flush();
 }
 
+/* USB Serial/JTAG interrupt source: console input for the shell. */
+#define USB_SERIAL_JTAG_INT_SRC 48
+
+static void prv_console_isr(void *arg) {
+  uart_irq_handler(DBG_UART);
+}
+
 void board_init(void) {
   extern void esp32c6_report_boot_diagnostics(void);
   esp32c6_report_boot_diagnostics();
+
+  if (esp32c6_intr_alloc(USB_SERIAL_JTAG_INT_SRC, 1, false, prv_console_isr, NULL, NULL) != 0) {
+    PBL_LOG_ERR("No interrupt line for console input");
+  }
 }
 
 /* ── CPU clock ──────────────────────────────────────────────────────
