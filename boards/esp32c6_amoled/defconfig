@@ -96,3 +96,7 @@ CONFIG_AMBIENT_LIGHT_POSIX=y
 CONFIG_INPUT=y
 CONFIG_ESP32C6_LIGHT_SLEEP=y
 CONFIG_ESP32C6_LIGHT_SLEEP_BT=y
+
+# Voltage-only battery level: read it from the resting voltage, so the
+# display's sag during use is not kept as lost charge.
+CONFIG_BATTERY_REST_WINDOW_MIN=20

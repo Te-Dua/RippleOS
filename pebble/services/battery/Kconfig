@@ -69,6 +69,17 @@ config BATTERY_WARNING_SECOND_PERCENT
       Battery percentage for the second warning. A value of 0 uses the
       default time-based threshold of 12 hours remaining.
 
+config BATTERY_REST_WINDOW_MIN
+    int "Window for the resting battery voltage (minutes)"
+    range 0 60
+    default 0
+    help
+      While discharging, take the state of charge from the highest
+      voltage seen over this many minutes rather than the latest one.
+      A load such as the display pulls the voltage down while it lasts,
+      and the reported level never rises again while discharging, so
+      each sag would otherwise be kept as lost charge. 0 disables it.
+
 module = SERVICE_BATTERY
 module-str = Battery
 source "subsys/logging/Kconfig.template.log_level"

@@ -72,6 +72,17 @@ static uint32_t s_analytics_last_cpct = 0;
 //! Level last written to the battery history, UINT8_MAX before the first sample
 static uint8_t s_history_percent = UINT8_MAX;
 
+#if CONFIG_BATTERY_REST_WINDOW_MIN > 0
+//! Recent filtered voltages, for the resting voltage while discharging
+#define REST_WINDOW_SAMPLES 64
+typedef struct RestSample {
+  RtcTicks ticks;
+  uint16_t mv;
+} RestSample;
+static RestSample s_rest_samples[REST_WINDOW_SAMPLES];
+static uint32_t s_rest_next;
+static uint32_t s_rest_count;
+#endif
 
 static void prv_schedule_update(uint32_t delay, bool force_update);
 PreciseBatteryChargeState prv_get_precise_charge_state(const BatteryState *state);
@@ -145,6 +156,10 @@ static void battery_state_put_change_event(PreciseBatteryChargeState state) {
 }
 
 void battery_state_reset_filter(void) {
+#if CONFIG_BATTERY_REST_WINDOW_MIN > 0
+  s_rest_next = 0;
+  s_rest_count = 0;
+#endif
   uint16_t mv;
 
   if (prv_get_millivolts(&mv) == 0) {
@@ -161,6 +176,32 @@ static uint32_t prv_filter_voltage(uint32_t avg_mv, uint32_t battery_mv) {
   avg -= avg_mv;
   avg += battery_mv;
   return avg >> VOLTAGE_FILTER_BETA;
+}
+
+//! The voltage to read the state of charge from: the highest recent one while
+//! discharging, since a load only ever pulls it down
+static uint16_t prv_rest_voltage(uint16_t mv, bool charging) {
+#if CONFIG_BATTERY_REST_WINDOW_MIN > 0
+  const RtcTicks now = rtc_get_ticks();
+  s_rest_samples[s_rest_next] = (RestSample){.ticks = now, .mv = mv};
+  s_rest_next = (s_rest_next + 1) % REST_WINDOW_SAMPLES;
+  if (s_rest_count < REST_WINDOW_SAMPLES) {
+    s_rest_count++;
+  }
+  if (charging) {
+    return mv;
+  }
+  const RtcTicks window = (RtcTicks)CONFIG_BATTERY_REST_WINDOW_MIN * 60 * RTC_TICKS_HZ;
+  uint16_t rest = mv;
+  for (uint32_t i = 0; i < s_rest_count; i++) {
+    if ((now - s_rest_samples[i].ticks) <= window) {
+      rest = MAX(rest, s_rest_samples[i].mv);
+    }
+  }
+  return rest;
+#else
+  return mv;
+#endif
 }
 
 static bool prv_is_stable(const BatteryState *state) {
@@ -272,8 +313,8 @@ static void prv_update_state(void *force_update) {
         battery_curve_sample_ratio32_charge_percent(s_last_battery_state.voltage, charging);
   }
 #else
-  uint32_t new_charge_percent =
-      battery_curve_sample_ratio32_charge_percent(s_last_battery_state.voltage, charging);
+  const uint16_t rest_mv = prv_rest_voltage(s_last_battery_state.voltage, charging);
+  uint32_t new_charge_percent = battery_curve_sample_ratio32_charge_percent(rest_mv, charging);
 #endif
   // Allow updates iff:
   // - We are charging
