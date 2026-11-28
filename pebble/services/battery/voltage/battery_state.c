@@ -17,6 +17,7 @@
 #include <pbl/logging/logging.h>
 #include <pbl/services/battery/battery_charger.h>
 #include <pbl/services/battery/battery_curve.h>
+#include <pbl/services/battery/battery_history.h>
 #include <pbl/util/math.h>
 #include <pbl/util/ratio.h>
 
@@ -68,6 +69,9 @@ static PBL_DELAYED_WORK_DEFINE(s_periodic_timer, prv_update_callback);
 static bool s_force_update;
 static int s_analytics_previous_mv = 0;
 static uint32_t s_analytics_last_cpct = 0;
+//! Level last written to the battery history, UINT8_MAX before the first sample
+static uint8_t s_history_percent = UINT8_MAX;
+
 
 static void prv_schedule_update(uint32_t delay, bool force_update);
 PreciseBatteryChargeState prv_get_precise_charge_state(const BatteryState *state);
@@ -188,6 +192,44 @@ static ConnectionStateID prv_get_connection_state(void) {
   }
 }
 
+static void prv_update_history(bool state_changed, bool charging) {
+  const uint8_t percent = (uint8_t)pbl_ratio32_to_percent(s_last_battery_state.percent);
+  const uint16_t mv = s_last_battery_state.voltage;
+  const bool first = (s_history_percent == UINT8_MAX);
+
+  battery_history_poll();
+
+  if (first) {
+    PBL_LOG_INFO("Battery at boot: %u pct, %u mV", percent, mv);
+    battery_history_record(BatteryHistoryEvent_Boot, percent, mv);
+  }
+  if (state_changed) {
+    BatteryHistoryEvent event;
+    switch (s_last_battery_state.connection) {
+      case ConnectionStateChargingPlugged:
+        PBL_LOG_INFO("Charging started: %u pct, %u mV", percent, mv);
+        event = BatteryHistoryEvent_ChargingStarted;
+        break;
+      case ConnectionStateDischargingPlugged:
+        PBL_LOG_INFO("Charge complete: %u pct, %u mV", percent, mv);
+        event = BatteryHistoryEvent_ChargeComplete;
+        break;
+      default:
+        PBL_LOG_INFO("Unplugged: %u pct, %u mV", percent, mv);
+        event = BatteryHistoryEvent_Unplugged;
+        break;
+    }
+    battery_history_record(event, percent, mv);
+  } else if (!first && percent != s_history_percent) {
+    // Every point while discharging; every ten while charging, which is fast
+    if (charging && (percent / 10U) == (s_history_percent / 10U)) {
+      return;
+    }
+    battery_history_record(BatteryHistoryEvent_Level, percent, mv);
+  }
+  s_history_percent = percent;
+}
+
 static void prv_update_state(void *force_update) {
   bool forced = (bool)force_update;
 
@@ -250,6 +292,8 @@ static void prv_update_state(void *force_update) {
   PBL_LOG_DBG("mV Raw: %" PRIu16 " Ratio: %" PRIu32 " Percent: %" PRIu32,
               s_last_battery_state.voltage, s_last_battery_state.percent,
               pbl_ratio32_to_percent(s_last_battery_state.percent));
+
+  prv_update_history(state_changed, charging);
 
   if (forced || likely_stable || s_last_battery_state.percent <= ALWAYS_UPDATE_THRESHOLD ||
       charging || state_changed) {
