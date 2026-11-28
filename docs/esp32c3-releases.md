@@ -5,51 +5,71 @@ How this port is versioned, and what is in each release.
 ## The scheme
 
 One branch per release, named `release/<major>.<minor>`, with a matching
-annotated tag `v9.9.9-r<major>.<minor>`.
+annotated tag `v<upstream>-r<major>.<minor>`, where `<upstream>` is the newest
+upstream release the branch contains: `v4.41.0-r2.8` is this port's release 2.8,
+built on upstream 4.41.0.
 
 The tag is not decoration: `tools/gitinfo.py` runs `git describe` and bakes
 the result into `git_version.auto.h`, so the firmware reports its own version.
-Untagged builds call themselves `v9.9.9-dev`.
+`gitinfo.py` parses it as `v<major>[.<minor>][.<patch>][-suffix]`, so the watch
+reports the upstream version as its number and keeps the release in the suffix.
 
-### Why the version numbers stay at 9.9.9
+### What sees the version
 
-`gitinfo.py` parses the tag as `v<major>[.<minor>][.<patch>][-suffix]`, and
-those numbers are what the watch tells the world: the DIS firmware-revision
-characteristic, the version response to the phone, and
-`watch_info_get_firmware_version()` for third-party apps.
+- **The phone app** gets the whole tag. It compares major.minor.patch, then the
+  build timestamp, and ignores the suffix. Its feature checks (heart rate
+  settings and the like) are all "at least version X", which an upstream
+  version passes.
+- **Third-party apps** get major.minor.patch from
+  `watch_info_get_firmware_version()`, so an app that checks for a minimum
+  firmware sees the upstream version the port is built on.
+- **Firmware updates.** The app asks an update server for the hardware the
+  watch reports and offers anything newer than its version.
+  - The C6 presents as `robert_evt`, which the Rebble server only has v4.3
+    for, so it is never offered one.
+  - The C3 presents as `getafix_dvt2`, a Core watch, so the app asks Core's
+    server, which may offer official Core firmware. **Decline it**: it is
+    built for a different chip, and the C3 then needs reflashing over USB.
 
-Real Pebble firmware is 2.x to 4.x. A watch reporting 1.0 looks *older* than
-any of it, which invites a companion app to offer a firmware "update" and
-misleads any app that gates on version. `9.9.9` sits above everything, which is
-almost certainly why the untagged default was chosen. Keeping the numbers there
-and putting the release in the suffix gets both: the app sees a modern watch,
-and the build still identifies which release it came from.
+### Before 2.8
 
-Feature negotiation with the phone does not depend on this either way -- that
-runs off the `capabilities` bitfield in `system_versions.c`.
+Releases up to 2.7 were tagged `v9.9.9-r<major>.<minor>`. 9.9.9 sits above any
+real firmware, so nothing was ever offered as an update, but it also gave apps
+and the phone a version that says nothing about the code underneath. A 2.8
+watch reports a lower number than a 2.7 one; nothing in the phone app or the
+firmware refuses that.
 
-Cutting the next one:
+### Cutting the next one
+
+Find the upstream base, the newest plain `v<n>.<n>.<n>` tag in the branch:
 
 ```sh
-git checkout -b release/1.1 release/1.0     # or from wherever the work landed
-# ... land the features ...
-git tag -a v9.9.9-r1.1 -m "<what changed>"
-git push -u origin release/1.1
-git push origin v9.9.9-r1.1
+git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' HEAD
 ```
 
-Since 2.0 the port sits on `upstream/main`, whose own tags (`v4.37.0`, say)
-are what `git describe` finds when ours is missing -- so an untagged build now
-reports a plausible-looking upstream version rather than `v9.9.9-dev`. Tagging
-the release is what keeps the watch reporting its own.
+Then:
+
+```sh
+git checkout -b release/2.8 release/2.7     # or from wherever the work landed
+# ... land the features ...
+git tag -a v4.41.0-r2.8 -m "<what changed>"
+git push -u origin release/2.8
+git push origin v4.41.0-r2.8
+```
+
+After a rebase onto newer upstream the base moves with it; the release number
+keeps counting regardless.
 
 Tag the **last** commit of the release: `git describe` appends a commit count
 to anything further along, so tagging early gives builds a version like
-`v9.9.9-r1.1-3-gabc1234`. Check with `git describe --dirty`, and confirm
-`GIT_TAG` in `build/src/fw/git_version.auto.h` after building.
+`v4.41.0-r2.8-3-gabc1234`. Check with `git describe --dirty`, and confirm
+`GIT_TAG` in `build/src/fw/git_version.auto.h` after building. The firmware
+keeps 31 characters of it: a release tag fits easily, but a dirty dev build
+past one, such as `v4.41.0-r2.8-17-ga7b5ed6e3-dirty`, is cut short.
 
 A tag that does not match the expected form fails the build outright, and a
-lightweight tag (`git tag` without `-a`) is invisible to `git describe`.
+lightweight tag (`git tag` without `-a`) is invisible to `git describe`. An
+untagged build reports the upstream tag it sits on, `v4.41.0-…`.
 
 ## Releases
 
