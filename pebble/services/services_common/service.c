@@ -30,12 +30,10 @@ void services_common_init(void) {
   firmware_update_init();
   put_bytes_init();
   poll_remote_init();
-#if !defined(CONFIG_RISCV)
-  // RISC-V: no accelerometer on QEMU virt or on the ESP32-C3 board.
+#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_POSIX)
+  // RISC-V boards without an accelerometer (QEMU virt, the ESP32-C3) build the
+  // host stub and skip the manager; the ESP32-C6 has a real one.
   accel_manager_init();
-#elif defined(CONFIG_SOC_ESP32)
-  // No accelerometer hardware, but ARM apps may call
-  // accel_data_service_subscribe() which locks the mutex.
 #endif
   // Needed even where the backlight is stubbed out: light_init() creates the
   // service's timers, and light_enable_interaction() -- which the pairing
@@ -75,13 +73,15 @@ void services_common_init(void) {
 }
 
 static struct ServiceRunLevelSetting s_runlevel_settings[] = {
-#if !defined(CONFIG_RISCV)
-  // RISC-V: accel, light, vibe, and BT services are not initialized,
-  // so their enable/disable functions must be excluded from runlevel control.
+#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_POSIX)
   {
     .set_enable_fn = accel_manager_enable,
     .enable_mask = R_Stationary | R_FirmwareUpdate | R_Normal,
   },
+#endif
+#if !defined(CONFIG_RISCV)
+  // RISC-V: light, vibe, and BT services are not initialized, so their
+  // enable/disable functions must be excluded from runlevel control.
   {
     .set_enable_fn = light_allow,
     .enable_mask = R_LowPower | R_FirmwareUpdate | R_Normal,
