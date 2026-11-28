@@ -50,11 +50,9 @@ CONFIG_TOUCH=y
 # CONFIG_PULSE_EVERYWHERE is not set
 
 
-# Nothing is upscaled on this board: the render geometry is 205x251 and the
-# advertised platform is emery at 200x228, so a store app is handed very nearly
-# its own screen. Contrast the C3, which needs this because chalk's 180x180 has
-# to be stretched onto a 240x240 panel.
-# CONFIG_APP_SCALING is not set
+# Store apps are emery (200x228) or older, on a 205x251 panel, so offer the
+# Legacy App Display setting: centred, or scaled to fill the panel.
+CONFIG_APP_SCALING=y
 
 # Touch also provides button input here, so it must never be powered down.
 CONFIG_TOUCH_ALWAYS_ON=y
