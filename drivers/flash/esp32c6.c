@@ -18,11 +18,14 @@
  * are a page at a time and much cheaper. Callers should erase sparingly.
  */
 
-#include "pbl/kernel/sched.h"
-#include "pbl/kernel/thread.h"
-#include <pbl/drivers/flash/flash_impl.h>
+#include <errno.h>
+
+#include <pbl/drivers/flash.h>
+#include <pbl/drivers/flash/esp32c6.h>
+#include <pbl/kernel/sched.h>
+#include <pbl/kernel/thread.h>
+
 #include "flash_region/flash_region.h"
-#include "system/status_codes.h"
 
 
 #include <string.h>
@@ -90,8 +93,8 @@ typedef int (*RomSpiflashConfigParam)(uint32_t device_id, uint32_t chip_size, ui
 #define IRAM_TEXT __attribute__((section(".iram.text"), noinline))
 
 /* Physical offset of a mapped flash address. */
-static uint32_t prv_offset(FlashAddress addr) {
-  return (uint32_t)addr - FLASH_REGION_BASE_ADDRESS;
+static uint32_t prv_offset(uint32_t addr) {
+  return addr - FLASH_REGION_BASE_ADDRESS;
 }
 
 /* Runs with the cache suspended, so everything it touches must be in RAM or
@@ -120,46 +123,36 @@ static IRAM_TEXT int prv_flash_op(bool erase, uint32_t offset, const uint32_t *s
   return rv;
 }
 
-status_t flash_impl_init(bool coredump_mode) {
-  (void)coredump_mode;
-
+static int prv_init(const struct pbl_flash *flash) {
   /* device_id 0 keeps whatever the ROM already detected; the sizes are what
    * its bounds checks need. */
   if (ROM_SPIFLASH_CONFIG_PARAM(0, FLASH_CHIP_SIZE_BYTES, SECTOR_SIZE_BYTES,
                                 SUBSECTOR_SIZE_BYTES, PAGE_SIZE_BYTES,
                                 FLASH_STATUS_MASK) != 0) {
-    return E_ERROR;
+    return -EIO;
   }
 
-  return S_SUCCESS;
+  return 0;
 }
 
-status_t flash_impl_read_sync(void *buffer, FlashAddress addr, size_t len) {
+static int prv_read(const struct pbl_flash *flash, uint32_t addr, void *buf, size_t len) {
   /* Flash is XIP-mapped — direct pointer dereference */
-  memcpy(buffer, (const void *)(uintptr_t)addr, len);
-  return S_SUCCESS;
+  memcpy(buf, (const void *)(uintptr_t)addr, len);
+  return 0;
 }
-
-/* ── Write and erase ──────────────────────────────────────────────
- *
- * The ROM routines are synchronous, so every operation has already finished by
- * the time the corresponding _begin() returns and the status calls below have
- * nothing left to report.
- */
 
 /* The ROM write takes a word-aligned source, and PFS hands us arbitrary
  * pointers and lengths. Stage through RAM rather than requiring alignment of
  * every caller. */
 static uint32_t s_write_buf[PAGE_SIZE_BYTES / sizeof(uint32_t)];
 
-int flash_impl_write_page_begin(const void *data, FlashAddress addr, size_t len) {
+/* Write up to the end of the page @p addr is in; returns the bytes written. */
+static int prv_write_page(uint32_t addr, const uint8_t *data, size_t len) {
   /* The ROM write wants a word-aligned destination and a whole number of
    * words, while PFS writes short records at arbitrary offsets. Widen the
    * request to word boundaries and pad the edges with 0xff, which leaves those
    * flash bits untouched -- programming can only clear bits, so writing ones
-   * is a no-op.
-   *
-   * One page per call, and never across a page boundary: the caller loops. */
+   * is a no-op. */
   const uint32_t offset = prv_offset(addr);
   const uint32_t start = offset & ~3u;
   const uint32_t lead = offset - start;
@@ -172,99 +165,68 @@ int flash_impl_write_page_begin(const void *data, FlashAddress addr, size_t len)
   memcpy((uint8_t *)s_write_buf + lead, data, this_len);
 
   if (prv_flash_op(false, start, s_write_buf, (int32_t)padded) != 0) {
-    return E_ERROR;
+    return -EIO;
   }
 
   return (int)this_len;
 }
 
-status_t flash_impl_erase_subsector_begin(FlashAddress subsector_addr) {
-  const uint32_t offset = prv_offset(subsector_addr) & (uint32_t)SUBSECTOR_ADDR_MASK;
+static int prv_write(const struct pbl_flash *flash, uint32_t addr, const void *buf, size_t len) {
+  const uint8_t *data = buf;
 
-  const int rv = prv_flash_op(true, offset, NULL, 0);
-
-  /* An erase holds interrupts off for tens of milliseconds, and callers erase
-   * many subsectors in a row -- installing an app from the phone erases dozens.
-   * Back to back that starves the radio until the link drops and the transfer
-   * fails with a PutBytes error. Give the Bluetooth task a scheduling window
-   * between erases; writes are a page at a time and do not need this. */
-  if (pbl_kernel_is_running()) {
-    pbl_thread_sleep(PBL_TICKS(1));
+  while (len > 0U) {
+    const int written = prv_write_page(addr, data, len);
+    if (written < 0) {
+      return written;
+    }
+    addr += (uint32_t)written;
+    data += written;
+    len -= (size_t)written;
   }
 
-  return (rv == 0) ? S_SUCCESS : E_ERROR;
+  return 0;
 }
 
-status_t flash_impl_erase_sector_begin(FlashAddress sector_addr) {
-  /* No 64KB block erase here: erasing 16 subsectors keeps each interrupts-off
-   * window to a single 4KB erase. */
-  uint32_t offset = prv_offset(sector_addr) & (uint32_t)SECTOR_ADDR_MASK;
+/* The ROM routines are synchronous, so an erase has finished when this returns. */
+static int prv_erase(const struct pbl_flash *flash, uint32_t addr, uint32_t size) {
+  /* No 64KB block erase here: a sector is erased as its subsectors, which keeps
+   * each interrupts-off window to a single 4KB erase. */
+  const uint32_t offset = prv_offset(addr) & ~(size - 1U);
 
-  for (uint32_t i = 0; i < (SECTOR_SIZE_BYTES / SUBSECTOR_SIZE_BYTES); i++) {
-    if (prv_flash_op(true, offset + (i * SUBSECTOR_SIZE_BYTES), NULL, 0) != 0) {
-      return E_ERROR;
+  for (uint32_t done = 0; done < size; done += SUBSECTOR_SIZE_BYTES) {
+    if (prv_flash_op(true, offset + done, NULL, 0) != 0) {
+      return -EIO;
+    }
+
+    /* An erase holds interrupts off for tens of milliseconds, and callers erase
+     * many subsectors in a row -- installing an app from the phone erases dozens.
+     * Back to back that starves the radio until the link drops and the transfer
+     * fails with a PutBytes error. Give the Bluetooth task a scheduling window
+     * between erases; writes are a page at a time and do not need this. */
+    if (pbl_kernel_is_running()) {
+      pbl_thread_sleep(PBL_TICKS(1));
     }
   }
 
-  return S_SUCCESS;
+  return 1;
 }
 
-status_t flash_impl_get_erase_status(void) { return S_SUCCESS; }
-status_t flash_impl_erase_bulk_begin(void) { return E_ERROR; }
-bool flash_impl_is_erase_complete(FlashAddress *addr) { return true; }
-status_t flash_impl_erase_suspend(FlashAddress addr) { return S_SUCCESS; }
-status_t flash_impl_erase_resume(FlashAddress addr) { return S_SUCCESS; }
-void flash_impl_enable_write_protection(void) {}
-status_t flash_impl_set_burst_mode(bool enabled) { return S_SUCCESS; }
+static const struct pbl_flash_ops s_ops = {
+  .init = prv_init,
+  .read = prv_read,
+  .write = prv_write,
+  .erase = prv_erase,
+};
 
-/* Security register stubs */
-status_t flash_impl_read_security_register(uint32_t addr, uint8_t *val) { return E_ERROR; }
-status_t flash_impl_security_register_is_locked(uint32_t addr, bool *locked) {
-  *locked = true;
-  return S_SUCCESS;
-}
-status_t flash_impl_erase_security_register(uint32_t addr) { return E_ERROR; }
-status_t flash_impl_program_security_register(uint32_t addr, const uint8_t *data, size_t len) {
-  return E_ERROR;
-}
-status_t flash_impl_lock_security_register(uint32_t addr) { return E_ERROR; }
+static const struct pbl_flash_geometry s_geometry = {
+  .size = FLASH_CHIP_SIZE_BYTES,
+  .page_size = PAGE_SIZE_BYTES,
+  .sector_size = SECTOR_SIZE_BYTES,
+  .subsector_size = SUBSECTOR_SIZE_BYTES,
+};
 
-/* Low power stubs */
-status_t flash_impl_enter_low_power_mode(void) { return S_SUCCESS; }
-status_t flash_impl_exit_low_power_mode(void) { return S_SUCCESS; }
-
-/* ── Geometry and protection ─────────────────────────────────────── */
-
-uint32_t flash_impl_get_sector_base_address(FlashAddress addr) {
-  return addr & (uint32_t)SECTOR_ADDR_MASK;
-}
-
-uint32_t flash_impl_get_subsector_base_address(FlashAddress addr) {
-  return addr & (uint32_t)SUBSECTOR_ADDR_MASK;
-}
-
-status_t flash_impl_write_protect(FlashAddress start, FlashAddress end) {
-  (void)start;
-  (void)end;
-  return S_SUCCESS;
-}
-
-status_t flash_impl_unprotect(void) { return S_SUCCESS; }
-
-status_t flash_impl_blank_check_sector(FlashAddress addr) {
-  return flash_impl_blank_check_subsector(addr & (uint32_t)SECTOR_ADDR_MASK);
-}
-
-status_t flash_impl_blank_check_subsector(FlashAddress addr) {
-  const uint32_t *p = (const uint32_t *)(uintptr_t)(addr & (uint32_t)SUBSECTOR_ADDR_MASK);
-
-  for (size_t i = 0; i < SUBSECTOR_SIZE_BYTES / sizeof(uint32_t); i++) {
-    if (p[i] != 0xffffffffu) {
-      return S_FALSE;
-    }
-  }
-
-  return S_TRUE;
-}
-
-status_t flash_impl_get_write_status(void) { return S_SUCCESS; }
+PBL_FLASH_STATE_DEFINE(pbl_flash_esp32c6);
+const struct pbl_flash pbl_flash_esp32c6 =
+    PBL_FLASH_INIT(pbl_flash_esp32c6, "flash", nullptr, nullptr, &s_ops, FLASH_REGION_BASE_ADDRESS,
+                   &s_geometry, nullptr, nullptr);
+PBL_DEVICE_REGISTER(pbl_flash_esp32c6, &pbl_flash_esp32c6.dev);

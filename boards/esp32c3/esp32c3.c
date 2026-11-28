@@ -13,6 +13,8 @@
 #include <pbl/drivers/display/gc9a01_esp32c3.h>
 #include <pbl/drivers/touch/cst816_esp32c3/cst816.h>
 #include <pbl/drivers/backlight/esp32c3.h>
+#include <pbl/drivers/flash/esp32c3.h>
+#include <pbl/drivers/rtc/retained.h>
 #include <pbl/drivers/temperature/esp32.h>
 #include <pbl/drivers/vibe/none.h>
 #include <pbl/drivers/i2c.h>
@@ -29,7 +31,7 @@
 // board actually offers.
 PBL_UART_ESP32_USJ_DEFINE(s_usj, "usj", 0x60043000);
 
-const struct pbl_uart *const DBG_UART = &s_usj.uart;
+const struct pbl_uart *const CONSOLE_UART = &s_usj.uart;
 
 const struct pbl_display *const DISPLAY = &pbl_display_gc9a01;
 
@@ -153,8 +155,6 @@ void board_launcher_post_init(void) {
   /* All init complete — safe to enable SYSTIMER tick now.
    * system_task, new_timer_service, and app tasks are ready to be scheduled.
    * mtvec = TIMER_CMP_INT (set in prv_startup, never overwritten). */
-  extern void esp32c3_tick_start(void);
-  esp32c3_tick_start();
 
   /* Switch CPU to PLL at 160 MHz, APB at 80 MHz.
    *
@@ -285,6 +285,11 @@ const struct pbl_backlight *const BACKLIGHT = &pbl_backlight_esp32c3;
 const struct pbl_touch *const TOUCH = &pbl_touch_cst816_esp32c3;
 
 const struct pbl_temp *const DIE_TEMP = &pbl_temp_esp32c3;
+
+/* The wall clock: the time last set, on the kernel uptime. */
+const struct pbl_rtc *const RTC = RETAINED_RTC;
+
+const struct pbl_flash *const FLASH = &pbl_flash_esp32c3;
 
 /* No motor. */
 const struct pbl_vibe *const VIBE = NONE_VIBE;

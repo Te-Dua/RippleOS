@@ -30,6 +30,15 @@
 
 PBL_LOG_MODULE_DEFINE(service_app_cache, CONFIG_SERVICE_APP_CACHE_LOG_LEVEL);
 
+//! Free bytes on the filesystem, 0 if it cannot say.
+static uint32_t prv_free_space(void) {
+  struct pbl_fs_statvfs stat;
+  if (pbl_fs_statvfs("/", &stat) < 0) {
+    return 0;
+  }
+  return stat.f_bfree * stat.f_frsize;
+}
+
 //! @file
 //! App Cache
 
@@ -549,7 +558,7 @@ int app_cache_add_entry(AppInstallId app_id, uint32_t total_size) {
     pbl_settings_close(&file);
 
     PBL_LOG_INFO("Cached app %" PRId32 ": %" PRIu32 " bytes, %" PRIu32 " free, rv=%" PRId32,
-                 app_id, total_size, get_available_pfs_space(), rv);
+                 app_id, total_size, prv_free_space(), rv);
 
     // cleanup the cache if we need to, sparing what we just wrote
     pbl_sys_work_call(prv_cleanup_app_cache_if_needed, (void *)(intptr_t)app_id);

@@ -16,7 +16,7 @@
  */
 
 #include <pbl/device.h>
-#include <pbl/drivers/button_id.h>
+#include <applib/ui/click.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/input/input.h>
 #include <pbl/kernel/timer.h>

@@ -73,6 +73,8 @@ void sched_slice(void);
 //! The timeout of a blocked thread expired.
 void sched_timed_out(struct pbl_thread *t);
 bool sched_idle_confirm(void);
+//! Ticks until the next timeout or timer, read now. Call with interrupts masked.
+pbl_tick_t sched_idle_ticks(void);
 struct pbl_thread *sched_idle_thread(void);
 //! Current tick count in 64 bits; call with the interrupt lock held.
 uint64_t sched_uptime_ticks(void);

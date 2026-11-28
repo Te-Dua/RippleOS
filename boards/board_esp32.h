@@ -10,7 +10,7 @@
 
 #include <stdint.h>
 
-#include <pbl/drivers/button_id.h>
+#include <applib/ui/click.h>
 #include <pbl/input/input.h>
 
 #include <cmsis_core.h>

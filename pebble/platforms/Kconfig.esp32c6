@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# The Waveshare ESP32-C6 AMOLED panel is 205x251 at its native resolution:
+# close enough to Emery's 200x228 that apps lay out without scaling, and
+# rendered at its own size rather than Emery's, so nothing is cropped.
+
+if PLATFORM_ESP32C6
+
+config PLATFORM_NAME
+    default "esp32c6"
+
+config PLATFORM_COLOR
+    default y
+
+config PLATFORM_DISPLAY_WIDTH
+    default 205
+
+config PLATFORM_DISPLAY_HEIGHT
+    default 251
+
+config PLATFORM_TOUCH
+    default y
+
+endif # PLATFORM_ESP32C6

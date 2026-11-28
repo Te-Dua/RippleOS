@@ -20,12 +20,13 @@
 #include "pbl/kernel/thread.h"
 #include <stdbool.h>
 #include <stdint.h>
+
+#include <pbl/drivers/timer.h>
 #include <string.h>
 
 #include <pbl/kernel/compiler.h>
 
 /* SYSTIMER clock is 16MHz; FreeRTOS tick is 1kHz → period = 16000 ticks */
-#define ESP32C3_SYSTIMER_TICK_PERIOD  16000UL
 
 /*
  * SYSTIMER_CONF bit assignments (from ESP-IDF systimer_reg.h v5):
@@ -176,90 +177,114 @@ static void __attribute__((unused)) prv_enable_bbpll(void) {
 
 static void prv_early_puts(const char *s);
 
-/*
- * Configure SYSTIMER and enable the tick interrupt.
- * Called from launcher_main_loop() with FreeRTOS tasks already running
- * (mstatus.MIE=1). The SYSTIMER interrupt is routed to CPU interrupt line 7
- * and handled by prv_systick_isr in portASM.S (at vector table offset 0x1c).
+/* ── System timer ────────────────────────────────────────────────
+ *
+ * UNIT0 is the kernel's clock source, 16 MHz and free running from ROM boot;
+ * its low 32 bits wrap every 268 s and the kernel extends them. TARGET0 is the
+ * clock event, an alarm compared against UNIT0 that fires once per set_next().
  */
-//! Acknowledges a SYSTIMER tick and arms the next one.
-//!
-//! TARGET0 is in alarm mode -- it fires once and the handler re-arms it --
-//! so this has to run on every tick or the clock stops. Called from the
-//! SoC's interrupt hook, which then runs the kernel's tick.
-void esp32c3_tick_ack(void) {
-  SYSTIMER_INT_CLR_REG = (1u << 0);
-  CPU_INT_CLEAR_REG = (1u << SYSTIMER_CPU_INT_LINE);
 
-  /* Re-arm against UNIT0, which the ROM leaves running: latch the counter,
-   * then set the target one period ahead of where it is now. */
+#define SYSTIMER_HZ 16000000u
+
+static uint64_t prv_systimer_now(void) {
   SYSTIMER_UNIT0_OP = (1u << 30);
   for (int i = 0; i < 100 && !(SYSTIMER_UNIT0_OP & (1u << 29)); i++) {
   }
-  uint32_t lo = SYSTIMER_UNIT0_VAL_LO;
   uint32_t hi = SYSTIMER_UNIT0_VAL_HI;
-  lo += ESP32C3_SYSTIMER_TICK_PERIOD;
-  if (lo < ESP32C3_SYSTIMER_TICK_PERIOD) {
-    hi++;
-  }
-  SYSTIMER_TARGET0_HI_REG = hi;
-  SYSTIMER_TARGET0_LO_REG = lo;
+  uint32_t lo = SYSTIMER_UNIT0_VAL_LO;
+  return ((uint64_t)hi << 32) | lo;
+}
+
+static void prv_set_target(uint64_t target) {
+  SYSTIMER_TARGET0_HI_REG = (uint32_t)(target >> 32);
+  SYSTIMER_TARGET0_LO_REG = (uint32_t)target;
   SYSTIMER_COMP0_LOAD_REG = 1;
 }
 
-void esp32c3_tick_start(void) {
-  extern void esp32c3_intr_init(void);
-  esp32c3_intr_init();
+static uint32_t prv_cs_read(const struct pbl_clocksource *cs) {
+  return (uint32_t)prv_systimer_now();
+}
 
+static void prv_ce_set_next(const struct pbl_clockevent *ce, uint32_t delta) {
+  const uint64_t target = prv_systimer_now() + delta;
+
+  prv_set_target(target);
+  /* The comparator does not fire for a target already behind the counter. */
+  if ((int64_t)(target - prv_systimer_now()) < 16) {
+    prv_set_target(prv_systimer_now() + 16);
+  }
+  SYSTIMER_INT_ENA_REG = (1u << 0);
+}
+
+static void prv_ce_shutdown(const struct pbl_clockevent *ce) {
+  SYSTIMER_INT_ENA_REG = 0;
+}
+
+static int prv_timer_init(const struct pbl_device *dev);
+
+static const struct pbl_clocksource_ops s_cs_ops = {
+  .read = prv_cs_read,
+};
+
+static const struct pbl_clockevent_ops s_ce_ops = {
+  .set_next = prv_ce_set_next,
+  .shutdown = prv_ce_shutdown,
+};
+
+PBL_DEVICE_STATE_DEFINE(s_systimer_cs);
+static const struct pbl_clocksource s_systimer_cs =
+    PBL_CLOCKSOURCE_INIT(s_systimer_cs, "systimer", prv_timer_init, &s_cs_ops, 32);
+
+PBL_DEVICE_STATE_DEFINE(s_systimer_ce);
+static const struct pbl_clockevent s_systimer_ce =
+    PBL_CLOCKEVENT_INIT(s_systimer_ce, "systimer", prv_timer_init, &s_ce_ops, 16, 1u << 31);
+
+const struct pbl_clocksource *const pbl_system_clocksource = &s_systimer_cs;
+const struct pbl_clockevent *const pbl_system_clockevent = &s_systimer_ce;
+
+void esp32c3_systimer_isr(void) {
+  SYSTIMER_INT_CLR_REG = (1u << 0);
+  CPU_INT_CLEAR_REG = (1u << SYSTIMER_CPU_INT_LINE);
+  pbl_clockevent_handler(&s_systimer_ce);
+}
+
+// Both devices share the timer.
+static int prv_timer_init(const struct pbl_device *dev) {
   static bool s_started;
 
-  if (s_started) {
-    return;
+  if (!s_started) {
+    s_started = true;
+
+    extern void esp32c3_intr_init(void);
+    esp32c3_intr_init();
+
+    /* Open the clock gate (bit 31); UNIT0 (bit 30) is already running from
+     * ROM, so |= keeps it going. */
+    SYSTIMER_CONF_REG |= (1u << 31);
+
+    /* TARGET0 in alarm mode against UNIT0, its interrupt off until armed. */
+    SYSTIMER_TARGET0_CONF_R = 0;
+    SYSTIMER_INT_ENA_REG = 0;
+    SYSTIMER_CONF_REG |= (1u << 24); /* target0_work_en */
+
+    /* Route the edge-triggered TARGET0 source to its CPU line, priority 1. */
+    SYSTIMER_TARGET0_INT_MAP_REG = SYSTIMER_CPU_INT_LINE;
+    CPU_INT_TYPE_REG |= (1u << SYSTIMER_CPU_INT_LINE);
+    CPU_INT_PRI_REG(SYSTIMER_CPU_INT_LINE) = 1;
+    CPU_INT_THRESH_REG = 0;
+    SYSTIMER_INT_CLR_REG = (1u << 0);
+    CPU_INT_CLEAR_REG = (1u << SYSTIMER_CPU_INT_LINE);
+    CPU_INT_ENABLE_REG |= (1u << SYSTIMER_CPU_INT_LINE);
+    __asm volatile("fence" ::: "memory");
   }
-  s_started = true;
 
-  /* UNIT0 is already running (ROM sets SYSTIMER_CONF bit 30 = unit0_work_en).
-   * Use UNIT0 for ticks. Configure TARGET0 against UNIT0 (TARGET0_CONF bit 31 = 0).
-   * Preserve SYSTIMER_CONF bits — use |= to not stop the running UNIT0 counter. */
+  if (dev == &s_systimer_cs.dev) {
+    pbl_clocksource_set_hz(&s_systimer_cs, SYSTIMER_HZ);
+  } else {
+    pbl_clockevent_set_hz(&s_systimer_ce, SYSTIMER_HZ);
+  }
 
-  /* Step 1: ensure clock gate is open (bit 31); UNIT0 (bit 30) already set by ROM */
-  SYSTIMER_CONF_REG |= (1u << 31);  /* clk_en — preserves unit0_work_en (bit 30) */
-
-  /* Step 2: configure TARGET0 in alarm mode against UNIT0.
-   * bit 31 = 0 → compare against UNIT0
-   * bit 30 = 0 → alarm mode (fires once, ISR reprimes) */
-  SYSTIMER_TARGET0_CONF_R = 0;
-
-  /* Step 3: read UNIT0 current value and set TARGET0 = now + 1 tick period. */
-  SYSTIMER_UNIT0_OP = (1u << 30);  /* trigger UNIT0 snapshot */
-  for (int _i = 0; _i < 100000 && !(SYSTIMER_UNIT0_OP & (1u << 29)); _i++) {}
-  uint32_t lo = SYSTIMER_UNIT0_VAL_LO;
-  uint32_t hi = SYSTIMER_UNIT0_VAL_HI;
-  lo += ESP32C3_SYSTIMER_TICK_PERIOD;
-  if (lo < ESP32C3_SYSTIMER_TICK_PERIOD) hi++;  /* carry */
-  SYSTIMER_TARGET0_HI_REG = hi;
-  SYSTIMER_TARGET0_LO_REG = lo;
-  SYSTIMER_COMP0_LOAD_REG = 1;  /* latch target into comparator 0 */
-
-  /* Step 4: enable comparator 0 in SYSTIMER_CONF (bit 24 = target0_work_en) */
-  SYSTIMER_CONF_REG |= (1u << 24);
-
-  /* Step 5: route SYSTIMER_TARGET0 (edge interrupt source) to CPU interrupt line 7.
-   * Edge-triggered (ETS_SYSTIMER_TARGET0_EDGE_INTR_SOURCE), priority 1, threshold 0. */
-  SYSTIMER_TARGET0_INT_MAP_REG = SYSTIMER_CPU_INT_LINE;
-  CPU_INT_TYPE_REG |= (1u << SYSTIMER_CPU_INT_LINE);   /* edge-triggered */
-  CPU_INT_PRI_REG(SYSTIMER_CPU_INT_LINE) = 1;
-  CPU_INT_THRESH_REG = 0;
-
-  /* Step 6: clear any stale pending bits, then enable interrupt */
-  SYSTIMER_INT_CLR_REG = (1u << 0);
-  CPU_INT_CLEAR_REG    = (1u << SYSTIMER_CPU_INT_LINE);
-  SYSTIMER_INT_ENA_REG = (1u << 0);
-  CPU_INT_ENABLE_REG  |= (1u << SYSTIMER_CPU_INT_LINE);
-
-  __asm volatile("fence" ::: "memory");
-  /* mstatus.MIE is left at whatever the caller has it — xPortStartScheduler
-   * keeps MIE=0 here, and mret in portRESTORE_CONTEXT re-enables via MPIE. */
+  return 0;
 }
 
 /* ── Linker-defined symbols ──────────────────────────────────────── */

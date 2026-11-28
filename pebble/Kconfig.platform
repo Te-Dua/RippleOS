@@ -18,6 +18,12 @@ config PLATFORM_FLINT
     bool "Flint"
 config PLATFORM_GABBRO
     bool "Gabbro"
+config PLATFORM_RISCV_QEMU
+    bool "RISC-V QEMU"
+config PLATFORM_ESP32C3
+    bool "ESP32-C3"
+config PLATFORM_ESP32C6
+    bool "ESP32-C6"
 endchoice
 
 # Before the symbols, so that a platform's defaults come first.

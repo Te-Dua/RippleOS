@@ -6,7 +6,7 @@
 
 #include "console/dbgserial.h"
 #include <pbl/shell/shell.h>
-#include "kernel/pbl_malloc.h"
+#include <pbl/kernel/malloc.h>
 #include "kernel/util/segment.h"
 #include "pebble_process_info.h"
 #include "pebble_process_md.h"
@@ -16,7 +16,7 @@
 
 #include "pbl/services/app_cache.h"
 #include "pbl/services/blob_db/app_db.h"
-#include "pbl/services/filesystem/pfs.h"
+
 #include "pbl/services/process_management/app_storage.h"
 #include "pbl/util/uuid.h"
 #if defined(CONFIG_BOARD_QEMU_RISCV)
@@ -49,17 +49,26 @@ static void prv_log_line(const char *line) {
 }
 
 static bool prv_write_named_file(const char *name, const uint8_t *data, size_t size) {
-  pfs_remove(name);
+  char path[PBL_FS_NAME_MAX + 2];
+  snprintf(path, sizeof(path), "/%s", name);
+  (void)pbl_fs_unlink(path);
 
-  const int fd = pfs_open(name, OP_FLAG_WRITE, FILE_TYPE_STATIC, size);
-  if (fd < S_SUCCESS) {
-    PBL_LOG_ERR("arm_load: pfs_open(%s) failed %d", name, fd);
+  struct pbl_fs_file fd;
+  int ret = pbl_fs_open(&fd, path, PBL_FS_O_RDWR | PBL_FS_O_CREATE);
+  if (ret == 0) {
+    ret = pbl_fs_truncate(&fd, (off_t)size);
+    if (ret < 0) {
+      pbl_fs_close(&fd);
+    }
+  }
+  if (ret < 0) {
+    PBL_LOG_ERR("arm_load: open(%s) failed %d", path, ret);
     return false;
   }
-  const int written = pfs_write(fd, data, size);
-  pfs_close(fd);
-  if (written != (int)size) {
-    PBL_LOG_ERR("arm_load: pfs_write(%s) wrote %d, want %zu", name, written, size);
+  const ssize_t written = pbl_fs_write(&fd, data, size);
+  pbl_fs_close(&fd);
+  if (written != (ssize_t)size) {
+    PBL_LOG_ERR("arm_load: write(%s) wrote %d, want %zu", path, (int)written, size);
     return false;
   }
   return true;
@@ -87,7 +96,7 @@ static bool prv_install_bin(const uint8_t *src_bin, size_t bin_len, const uint8_
     return false;
   }
 
-  uint8_t *bin = kernel_malloc(bin_len);
+  uint8_t *bin = pbl_malloc(bin_len);
   if (!bin) {
     PBL_LOG_ERR("arm_load: bin copy alloc failed");
     return false;
@@ -98,7 +107,7 @@ static bool prv_install_bin(const uint8_t *src_bin, size_t bin_len, const uint8_
   memcpy(&info, bin, sizeof(info));
   if (strncmp(info.header, "PBLAPP", 6) != 0) {
     PBL_LOG_ERR("arm_load: bin missing PBLAPP header");
-    kernel_free(bin);
+    pbl_free(bin);
     return false;
   }
 
@@ -131,7 +140,7 @@ static bool prv_install_bin(const uint8_t *src_bin, size_t bin_len, const uint8_
                                       (const uint8_t *)&db, sizeof(db));
     if (rv != S_SUCCESS) {
       PBL_LOG_ERR("arm_load: app_db_insert failed %" PRId32, (int32_t)rv);
-      kernel_free(bin);
+      pbl_free(bin);
       return false;
     }
 
@@ -140,13 +149,13 @@ static bool prv_install_bin(const uint8_t *src_bin, size_t bin_len, const uint8_
 
   if (!app_install_id_from_app_db(id)) {
     PBL_LOG_ERR("arm_load: bad install id %" PRId32, id);
-    kernel_free(bin);
+    pbl_free(bin);
     return false;
   }
 
   const bool ok = prv_write_app_file(id, bin, bin_len) &&
                   prv_write_res_file(id, src_res, res_len);
-  kernel_free(bin);
+  pbl_free(bin);
   if (!ok) {
     return false;
   }
@@ -182,7 +191,7 @@ static bool prv_probe_load(AppInstallId id) {
                        info.name, info.sdk_version.major, info.sdk_version.minor,
                        info.load_size, (unsigned)info.offset, info.num_reloc_entries);
 
-  uint8_t *buf = kernel_zalloc(HELLO_PROBE_BUF);
+  uint8_t *buf = pbl_zalloc(HELLO_PROBE_BUF);
   if (!buf) {
     PBL_LOG_ERR("arm_load: probe buffer alloc failed");
     return false;
@@ -201,7 +210,7 @@ static bool prv_probe_load(AppInstallId id) {
   bool ok = (entry != NULL);
   if (!ok) {
     prv_log_line("[rv] arm_load: process_loader_load FAILED");
-    kernel_free(buf);
+    pbl_free(buf);
     return false;
   }
 
@@ -221,7 +230,7 @@ static bool prv_probe_load(AppInstallId id) {
   // From here a wedge inside the guest leaves no console trace; the breadcrumb is what is left.
   arm_interp_crumb_start(id);
 
-  kernel_free(buf);
+  pbl_free(buf);
   return ok;
 }
 

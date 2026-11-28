@@ -180,12 +180,12 @@ void compositor_display_update(void (*handle_update_complete_cb)(bool success)) 
   // supply gives out under.
   {
     static bool s_full_repaint_done;
-    static RtcTicks s_next_full_repaint;
-    const RtcTicks now = rtc_get_ticks();
+    static uint64_t s_next_full_repaint;
+    const uint64_t now = pbl_uptime_ticks();
 
     if (!s_full_repaint_done || now >= s_next_full_repaint) {
       s_full_repaint_done = true;
-      s_next_full_repaint = now + (10 * RTC_TICKS_HZ);
+      s_next_full_repaint = now + (10 * PBL_TICK_HZ);
       fb->dirty_rect = (GRect){GPointZero, fb->size};
     }
   }

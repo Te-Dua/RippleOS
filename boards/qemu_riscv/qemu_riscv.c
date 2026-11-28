@@ -18,7 +18,7 @@ static struct UARTDevice DBG_UART_DEVICE = {
   .irqn = UART2_IRQn,
 };
 
-UARTDevice *const DBG_UART = (UARTDevice *)&DBG_UART_DEVICE;
+UARTDevice *const CONSOLE_UART = (UARTDevice *)&DBG_UART_DEVICE;
 
 // QEMU control protocol UART (UART1)
 static UARTDeviceState s_qemu_uart_state = {};

@@ -22,17 +22,4 @@ rsource "Kconfig.stm32"
 rsource "Kconfig.qemu"
 rsource "Kconfig.posix"
 
-config RTC_ESP32C3
-    bool "ESP32-C3 RTC"
-    default y if SOC_ESP32C3
-    help
-      Support for the ESP32-C3 RTC slow-clock timer.
-
-config RTC_ESP32C6
-    bool "ESP32-C6 RTC"
-    default y if SOC_ESP32C6
-    help
-      Support for the ESP32-C6 internal RTC. The board also carries a
-      PCF85063 on the shared I2C bus, which this does not use.
-
 endif # RTC

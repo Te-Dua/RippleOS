@@ -23,10 +23,11 @@
  * so "USB connected" is the best available proxy for "charging".
  */
 
+#include <pbl/kernel/time.h>
 #include <pbl/drivers/battery.h>
 
 #include <pbl/drivers/rtc.h>
-#include "pbl/services/settings/settings_file.h"
+#include <pbl/settings/settings.h>
 #include <pbl/kernel/compiler.h>
 #include <pbl/kernel/delay.h>
 #include <pbl/logging/logging.h>
@@ -56,10 +57,7 @@ static uint16_t s_last_frame;
 static uint32_t s_last_sample_ms;
 
 static uint32_t prv_now_ms(void) {
-  time_t s;
-  uint16_t ms;
-  rtc_get_time_ms(&s, &ms);
-  return (uint32_t)s * 1000U + ms;
+  return (uint32_t)pbl_uptime_ms();
 }
 
 void battery_init(void) {
@@ -141,7 +139,7 @@ typedef struct {
   uint32_t charge_s;        //!< seconds on the charger since it was plugged in
   uint32_t runtime_s;       //!< expected runtime on a full charge
   uint32_t saved_discharge_s;  //!< discharge_s at the last flash checkpoint
-  RtcTicks last_ticks;
+  uint64_t last_ticks;
   bool was_charging;
 } BatteryModel;
 
@@ -167,7 +165,7 @@ static void prv_model_init_if_needed(void) {
   s_model = (BatteryModel) {
     .magic = BATTERY_MODEL_MAGIC,
     .runtime_s = BATTERY_DEFAULT_RUNTIME_S,
-    .last_ticks = rtc_get_ticks(),
+    .last_ticks = pbl_uptime_ticks(),
   };
 
   prv_model_load();
@@ -177,18 +175,18 @@ static void prv_model_init_if_needed(void) {
  * power loss that ends a discharge is exactly the event worth learning from.
  * Keep it in a settings file, and checkpoint how far the current discharge got
  * so the next boot can see how long the watch really lasted. */
-#define BATTERY_SETTINGS_FILE "battmodel"
+#define BATTERY_SETTINGS_FILE "/battmodel"
 #define BATTERY_SETTINGS_MAX_SIZE 1024
 
 static const char RUNTIME_KEY[] = "runtime_s";
 static const char LAST_DISCHARGE_KEY[] = "last_dis_s";
 
-static bool prv_settings_open(SettingsFile *file) {
-  return settings_file_open(file, BATTERY_SETTINGS_FILE, BATTERY_SETTINGS_MAX_SIZE) == S_SUCCESS;
+static bool prv_settings_open(struct pbl_settings_file *file) {
+  return pbl_settings_open(file, BATTERY_SETTINGS_FILE, BATTERY_SETTINGS_MAX_SIZE) == 0;
 }
 
 static void prv_model_load(void) {
-  SettingsFile file;
+  struct pbl_settings_file file;
   uint32_t runtime_s = 0;
   uint32_t last_discharge_s = 0;
 
@@ -196,10 +194,10 @@ static void prv_model_load(void) {
     return;
   }
 
-  settings_file_get(&file, RUNTIME_KEY, sizeof(RUNTIME_KEY), &runtime_s, sizeof(runtime_s));
-  settings_file_get(&file, LAST_DISCHARGE_KEY, sizeof(LAST_DISCHARGE_KEY),
+  pbl_settings_get(&file, RUNTIME_KEY, sizeof(RUNTIME_KEY), &runtime_s, sizeof(runtime_s));
+  pbl_settings_get(&file, LAST_DISCHARGE_KEY, sizeof(LAST_DISCHARGE_KEY),
                     &last_discharge_s, sizeof(last_discharge_s));
-  settings_file_close(&file);
+  pbl_settings_close(&file);
 
   if (runtime_s > 0) {
     s_model.runtime_s = runtime_s;
@@ -213,21 +211,21 @@ static void prv_model_load(void) {
 }
 
 static void prv_model_save(void) {
-  SettingsFile file;
+  struct pbl_settings_file file;
 
   if (!prv_settings_open(&file)) {
     return;
   }
 
-  settings_file_set(&file, RUNTIME_KEY, sizeof(RUNTIME_KEY),
+  pbl_settings_set(&file, RUNTIME_KEY, sizeof(RUNTIME_KEY),
                     &s_model.runtime_s, sizeof(s_model.runtime_s));
-  settings_file_set(&file, LAST_DISCHARGE_KEY, sizeof(LAST_DISCHARGE_KEY),
+  pbl_settings_set(&file, LAST_DISCHARGE_KEY, sizeof(LAST_DISCHARGE_KEY),
                     &s_model.discharge_s, sizeof(s_model.discharge_s));
-  settings_file_close(&file);
+  pbl_settings_close(&file);
 }
 
 static void prv_model_update(bool charging) {
-  const RtcTicks now = rtc_get_ticks();
+  const uint64_t now = pbl_uptime_ticks();
   uint32_t elapsed_s = 0;
 
   prv_model_init_if_needed();
@@ -235,7 +233,7 @@ static void prv_model_update(bool charging) {
   /* Ticks restart at boot, so a step backwards means we rebooted rather than
    * that time passed. */
   if (now > s_model.last_ticks) {
-    elapsed_s = (uint32_t)((now - s_model.last_ticks) / RTC_TICKS_HZ);
+    elapsed_s = (uint32_t)((now - s_model.last_ticks) / PBL_TICK_HZ);
   }
   if (elapsed_s == 0) {
     return;

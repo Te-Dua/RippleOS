@@ -18,3 +18,28 @@
 #define ARCH_IRQ_DIRECT(_n, _name, _prio, _flags) \
   void ARCH_IRQ_HANDLER(_n)(void);                \
   void ARCH_IRQ_HANDLER(_n)(void)
+
+#include <stdbool.h>
+
+// Masks every interrupt, returning the previous machine interrupt enable bit
+static inline unsigned int arch_irq_disable_all(void) {
+  unsigned int mstatus;
+
+  __asm volatile("csrrci %0, mstatus, 8" : "=r"(mstatus)::"memory");
+  return mstatus & 8U;
+}
+
+static inline void arch_irq_restore_all(unsigned int key) {
+  if (key != 0U) {
+    __asm volatile("csrsi mstatus, 8" ::: "memory");
+  }
+}
+
+// Nothing runs from RAM in place of the flash here: nothing to let through
+static inline bool arch_irq_window_pending(unsigned int key) {
+  (void)key;
+  return false;
+}
+
+static inline void arch_irq_window(void) {
+}

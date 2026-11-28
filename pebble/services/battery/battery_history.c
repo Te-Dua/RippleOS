@@ -10,13 +10,15 @@
 //! The wall clock restarts from a default on reboot until the phone sets it, so
 //! records made before then wait in RAM and are backdated by uptime once it is.
 
+#include <pbl/kernel/time.h>
 #include <stdbool.h>
 
 #include <pbl/drivers/rtc.h>
 #include <pbl/kernel/mutex.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/battery/battery_history.h>
-#include <pbl/services/filesystem/pfs.h>
+#include <pbl/fs/fs.h>
+#include <pbl/services/clock.h>
 #include <pbl/util/size.h>
 
 #include <system/version.h>
@@ -39,7 +41,7 @@ typedef struct __attribute__((packed)) HistoryRecord {
 
 #define HISTORY_FILE_SIZE (HISTORY_RECORDS_PER_FILE * sizeof(HistoryRecord))
 
-static const char *const s_file_names[] = {"battlog0", "battlog1"};
+static const char *const s_file_names[] = {"/battlog0", "/battlog1"};
 
 static PBL_MUTEX_DEFINE(s_lock);
 static bool s_loaded;
@@ -48,7 +50,7 @@ static uint32_t s_slot;
 static uint32_t s_next_seq;
 
 typedef struct PendingRecord {
-  RtcTicks ticks;
+  uint64_t ticks;
   uint16_t millivolts;
   uint8_t percent;
   uint8_t event;
@@ -60,18 +62,19 @@ static uint32_t s_num_pending;
 //! Count the records in a file and find the sequence number of the last one.
 static uint32_t prv_scan_file(unsigned file, uint32_t *last_seq) {
   *last_seq = HISTORY_EMPTY_SEQ;
-  const int fd = pfs_open(s_file_names[file], OP_FLAG_READ, FILE_TYPE_STATIC, 0);
-  if (fd < 0) {
+  struct pbl_fs_file fd;
+  if (pbl_fs_open(&fd, s_file_names[file], PBL_FS_O_READ) < 0) {
     return 0;
   }
   uint32_t count = 0;
   HistoryRecord rec;
-  while (count < HISTORY_RECORDS_PER_FILE && pfs_read(fd, &rec, sizeof(rec)) == sizeof(rec) &&
+  while (count < HISTORY_RECORDS_PER_FILE &&
+         pbl_fs_read(&fd, &rec, sizeof(rec)) == (ssize_t)sizeof(rec) &&
          rec.seq != HISTORY_EMPTY_SEQ) {
     *last_seq = rec.seq;
     count++;
   }
-  pfs_close(fd);
+  pbl_fs_close(&fd);
   return count;
 }
 
@@ -97,7 +100,7 @@ static void prv_write_locked(time_t time, uint8_t event, uint8_t percent, uint16
   }
   if (s_slot >= HISTORY_RECORDS_PER_FILE) {
     s_file = (s_file + 1) % ARRAY_LENGTH(s_file_names);
-    (void)pfs_remove(s_file_names[s_file]);
+    (void)pbl_fs_unlink(s_file_names[s_file]);
     s_slot = 0;
   }
 
@@ -108,28 +111,35 @@ static void prv_write_locked(time_t time, uint8_t event, uint8_t percent, uint16
     .percent = percent,
     .event = event,
   };
-  const int fd = pfs_open(s_file_names[s_file], OP_FLAG_READ | OP_FLAG_WRITE, FILE_TYPE_STATIC,
-                          HISTORY_FILE_SIZE);
-  if (fd < 0) {
-    PBL_LOG_ERR("Could not open battery history: %d", fd);
+  struct pbl_fs_file fd;
+  int ret = pbl_fs_open(&fd, s_file_names[s_file], PBL_FS_O_RDWR | PBL_FS_O_CREATE);
+  if (ret == 0 && pbl_fs_size(&fd) == 0) {
+    // Created at its full size, so every record is a write in place
+    ret = pbl_fs_truncate(&fd, HISTORY_FILE_SIZE);
+    if (ret < 0) {
+      pbl_fs_close(&fd);
+    }
+  }
+  if (ret < 0) {
+    PBL_LOG_ERR("Could not open battery history: %d", ret);
     return;
   }
-  if (pfs_seek(fd, (int)(s_slot * sizeof(rec)), FSeekSet) >= 0 &&
-      pfs_write(fd, &rec, sizeof(rec)) == sizeof(rec)) {
+  if (pbl_fs_seek(&fd, (off_t)(s_slot * sizeof(rec)), PBL_FS_SEEK_SET) >= 0 &&
+      pbl_fs_write(&fd, &rec, sizeof(rec)) == (ssize_t)sizeof(rec)) {
     s_slot++;
     s_next_seq++;
   } else {
     PBL_LOG_ERR("Could not write battery history");
   }
-  pfs_close(fd);
+  pbl_fs_close(&fd);
 }
 
 static bool prv_clock_is_set(void) {
-  return rtc_get_time() >= (time_t)TINTIN_METADATA.version_timestamp;
+  return pbl_realtime() >= (time_t)TINTIN_METADATA.version_timestamp;
 }
 
 static uint32_t prv_age_s(const PendingRecord *p) {
-  return (uint32_t)((rtc_get_ticks() - p->ticks) / RTC_TICKS_HZ);
+  return (uint32_t)((pbl_uptime_ticks() - p->ticks) / PBL_TICK_HZ);
 }
 
 //! Write the waiting records once the clock is set, or once they have waited
@@ -141,7 +151,7 @@ static void prv_flush_pending_locked(bool force) {
   if (!force && !prv_clock_is_set() && prv_age_s(&s_pending[0]) < HISTORY_PENDING_MAX_S) {
     return;
   }
-  const time_t now = rtc_get_time();
+  const time_t now = pbl_realtime();
   for (uint32_t i = 0; i < s_num_pending; i++) {
     const PendingRecord *p = &s_pending[i];
     prv_write_locked(now - (time_t)prv_age_s(p), p->event, p->percent, p->millivolts);
@@ -153,13 +163,13 @@ void battery_history_record(BatteryHistoryEvent event, uint8_t percent, uint16_t
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
   prv_flush_pending_locked(false);
   if (s_num_pending == 0 && prv_clock_is_set()) {
-    prv_write_locked(rtc_get_time(), (uint8_t)event, percent, millivolts);
+    prv_write_locked(pbl_realtime(), (uint8_t)event, percent, millivolts);
   } else {
     if (s_num_pending == HISTORY_PENDING_MAX) {
       prv_flush_pending_locked(true);
     }
     s_pending[s_num_pending++] = (PendingRecord){
-      .ticks = rtc_get_ticks(),
+      .ticks = pbl_uptime_ticks(),
       .millivolts = millivolts,
       .percent = percent,
       .event = (uint8_t)event,
@@ -195,20 +205,20 @@ static const char *prv_event_name(uint8_t event) {
 }
 
 static void prv_print_file(const struct pbl_shell *sh, unsigned file) {
-  const int fd = pfs_open(s_file_names[file], OP_FLAG_READ, FILE_TYPE_STATIC, 0);
-  if (fd < 0) {
+  struct pbl_fs_file fd;
+  if (pbl_fs_open(&fd, s_file_names[file], PBL_FS_O_READ) < 0) {
     return;
   }
   HistoryRecord rec;
   char time_buf[TIME_STRING_BUFFER_SIZE];
   for (uint32_t i = 0; i < HISTORY_RECORDS_PER_FILE; i++) {
-    if (pfs_read(fd, &rec, sizeof(rec)) != sizeof(rec) || rec.seq == HISTORY_EMPTY_SEQ) {
+    if (pbl_fs_read(&fd, &rec, sizeof(rec)) != (ssize_t)sizeof(rec) || rec.seq == HISTORY_EMPTY_SEQ) {
       break;
     }
     pbl_shell_print(sh, "%s %3u%% %4u mV %s", time_t_to_string(time_buf, (time_t)rec.time),
                     rec.percent, rec.millivolts, prv_event_name(rec.event));
   }
-  pfs_close(fd);
+  pbl_fs_close(&fd);
 }
 
 static int prv_cmd_log(const struct pbl_shell *sh, size_t argc, char **argv) {
@@ -232,7 +242,7 @@ static int prv_cmd_log(const struct pbl_shell *sh, size_t argc, char **argv) {
 static int prv_cmd_logclear(const struct pbl_shell *sh, size_t argc, char **argv) {
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
   for (unsigned i = 0; i < ARRAY_LENGTH(s_file_names); i++) {
-    (void)pfs_remove(s_file_names[i]);
+    (void)pbl_fs_unlink(s_file_names[i]);
   }
   s_num_pending = 0;
   s_loaded = false;

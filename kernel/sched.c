@@ -271,6 +271,12 @@ bool sched_idle_confirm(void) {
   return sched_next == &s_idle_thread && !s_switch_deferred;
 }
 
+pbl_tick_t sched_idle_ticks(void) {
+  // Re-read under the caller's mask: a timeout added after the idle loop
+  // sized its sleep must still end it.
+  return timeout_ticks_until_next();
+}
+
 uint64_t sched_uptime_ticks(void) {
   return s_ticks;
 }

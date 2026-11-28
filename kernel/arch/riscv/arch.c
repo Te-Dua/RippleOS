@@ -35,9 +35,6 @@ extern char pbl_riscv_vectors[];
 //! for whichever line carries the tick. The SoC owns both facts.
 __attribute__((weak)) void pbl_riscv_soc_irq(uint32_t line) { (void)line; }
 
-//! Starts the tick source. The SoC owns the timer.
-__attribute__((weak)) void pbl_riscv_soc_tick_start(void) {}
-
 //! Reports a synchronous exception. The firmware replaces this with its own
 //! handler, which dumps the fault and reboots; the default is here so the
 //! kernel links on its own.
@@ -198,21 +195,20 @@ void arch_start(void) {
   // writing the table base is enough.
   __asm volatile("csrw mtvec, %0" ::"r"((uintptr_t)pbl_riscv_vectors));
 
-  if (!pbl_soc_tick_enable()) {
-    pbl_riscv_soc_tick_start();
-  }
-
   irq_reset();
   pbl_riscv_start_first();
 }
 
 void arch_idle(pbl_tick_t max_ticks) {
-  // Short gaps are not worth a sleep entry; the idle loop just comes back.
-  if (max_ticks >= 2) {
-    pbl_soc_idle(max_ticks);
-  } else {
-    __asm volatile("wfi");
+  // With MIE clear an interrupt still ends wfi, but only runs once it is set again.
+  __asm volatile("csrci mstatus, 8" ::: "memory");
+  if (sched_idle_confirm()) {
+    // Read again under the mask: a thread that ran since the idle thread's
+    // read may have set a nearer timeout, and sleeping to the old one loses it.
+    (void)max_ticks;
+    timekeeping_idle(sched_idle_ticks());
   }
+  __asm volatile("csrsi mstatus, 8" ::: "memory");
 }
 
 // ---- introspection ----------------------------------------------------------
@@ -234,4 +230,11 @@ void arch_thread_info_regs(const struct pbl_thread *t, uint32_t regs[PBL_THREAD_
   regs[PBL_THREAD_REG_PC] = ctx[CTX_MEPC];
   regs[PBL_THREAD_REG_LR] = ctx[CTX_RA];
   regs[PBL_THREAD_REG_SP] = (uint32_t)(uintptr_t)ctx + CTX_SIZE;
+}
+
+// The SoCs select SOC_HAS_RESET; nothing generic resets a RISC-V core.
+[[noreturn]] void arch_reset(void) {
+  for (;;) {
+    __asm volatile("wfi");
+  }
 }

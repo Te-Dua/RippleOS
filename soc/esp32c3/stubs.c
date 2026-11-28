@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include <pbl/kernel/reboot.h>
+
 #include <pbl_arch_cycle.h>
 
 /* ── Cycle counter ──────────────────────────────────────────────── */
@@ -29,3 +31,23 @@ uint32_t arch_cycle_get_32(void) {
 uint32_t arch_cycles_per_sec(void) {
   return SYSTIMER_HZ;
 }
+
+/* ── Reset ───────────────────────────────────────────────────────── */
+
+[[noreturn]] void esp32c3_restart(void);
+void esp32c3_arm_restart_watchdog(void);
+
+[[noreturn]] void pbl_soc_reset(void) {
+  esp32c3_restart();
+}
+
+/* Before anything that can block: the teardown before a restart takes
+ * Bluetooth down and waits on mutexes and queues, from whatever context
+ * decided to reset, which is usually one where something is already stuck.
+ * The watchdog restarts the watch if it never finishes. */
+static void prv_arm_restart_watchdog(enum pbl_sys_off_mode mode, void *user_data) {
+  esp32c3_arm_restart_watchdog();
+}
+
+PBL_SYS_OFF_HANDLER_DEFINE(esp32c3_restart_watchdog, PBL_SYS_OFF_RESTART_PREPARE,
+                           PBL_SYS_OFF_PRIO_HIGH, prv_arm_restart_watchdog, nullptr);

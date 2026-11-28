@@ -10,10 +10,10 @@
 #include "kernel/util/idle.h"
 #include "pbl/drivers/mcu_reboot_reason.h"
 #include "pbl/kernel/idle.h"
+#include <pbl/util/size.h>
 
 void esp32c3_intr_dispatch(uint32_t line);
-void esp32c3_tick_start(void);
-void esp32c3_tick_ack(void);
+void esp32c3_systimer_isr(void);
 void esp32c3_gpio_isr(void);
 void esp32c3_i2c_isr(void);
 
@@ -31,10 +31,7 @@ void esp32c3_i2c_isr(void);
 void pbl_riscv_soc_irq(uint32_t line) {
   switch (line) {
     case TICK_CPU_INT_LINE:
-      // TARGET0 is an alarm: it has to be re-armed before the kernel's tick
-      // runs, or a long tick handler delays the next one.
-      esp32c3_tick_ack();
-      pbl_kernel_tick_isr();
+      esp32c3_systimer_isr();
       return;
     case GPIO_CPU_INT_LINE:
       esp32c3_gpio_isr();
@@ -48,29 +45,22 @@ void pbl_riscv_soc_irq(uint32_t line) {
   }
 }
 
-void pbl_riscv_soc_tick_start(void) { esp32c3_tick_start(); }
+static void prv_wfi(void) {
+  __asm volatile("wfi");
+}
 
-// The tick is ours, not a generic one the kernel can set up.
-bool pbl_soc_tick_enable(void) { return false; }
+// No light sleep here yet: plain wfi, which the kernel makes tickless.
+const struct pbl_idle_state pbl_soc_idle_states[] = {
+  {.name = "wfi", .min_ticks = 1, .exit_ticks = 0, .enter = prv_wfi},
+};
+const size_t pbl_soc_num_idle_states = ARRAY_LENGTH(pbl_soc_idle_states);
 
-void pbl_soc_idle(pbl_tick_t max_ticks) {
-  (void)max_ticks;
-  if (!idle_is_allowed()) {
-    return;
-  }
-  // No tickless sleep here yet: wfi wakes on the next interrupt and the tick
-  // keeps running, so the kernel's clock needs no catching up.
-  __asm volatile("csrci mstatus, 8" ::: "memory");
-  if (pbl_idle_confirm()) {
-    __asm volatile("wfi");
-  }
-  __asm volatile("csrsi mstatus, 8" ::: "memory");
+int pbl_soc_idle_state_limit(void) {
+  return idle_is_allowed() ? 0 : -1;
 }
 
 // ---- stubs this SoC has no hardware for ------------------------------------
 
-void dump_current_runtime_stats(void) {}
-void pbl_analytics_external_collect_cpu_stats(void) {}
 void mcu_fpu_cleanup(void) {}
 
 McuRebootReason watchdog_clear_reset_flag(void) { return (McuRebootReason){0}; }

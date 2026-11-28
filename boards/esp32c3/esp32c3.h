@@ -16,7 +16,7 @@
 #define BT_VENDOR_ID 0x0EEA
 #define BT_VENDOR_NAME "Core Devices LLC"
 
-extern const struct pbl_uart *const DBG_UART;
+extern const struct pbl_uart *const CONSOLE_UART;
 //! The I2C bus the touch controller sits on.
 extern const struct pbl_i2c_esp32c3 esp32c3_i2c0;
 extern MicDevice * const MIC;

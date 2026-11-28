@@ -4,7 +4,7 @@
 config RTC_RETAINED
     bool "Retained RAM"
     default y
-    depends on SOC_NRF52_RETAINED_RAM
+    depends on SOC_NRF52_RETAINED_RAM || SOC_ESP32
     help
       The time last set, kept in retained RAM, for SoCs without a calendar
       RTC. It survives resets but not power loss, and does not count while

@@ -76,7 +76,7 @@ static uint8_t s_history_percent = UINT8_MAX;
 //! Recent filtered voltages, for the resting voltage while discharging
 #define REST_WINDOW_SAMPLES 64
 typedef struct RestSample {
-  RtcTicks ticks;
+  uint64_t ticks;
   uint16_t mv;
 } RestSample;
 static RestSample s_rest_samples[REST_WINDOW_SAMPLES];
@@ -182,7 +182,7 @@ static uint32_t prv_filter_voltage(uint32_t avg_mv, uint32_t battery_mv) {
 //! discharging, since a load only ever pulls it down
 static uint16_t prv_rest_voltage(uint16_t mv, bool charging) {
 #if CONFIG_BATTERY_REST_WINDOW_MIN > 0
-  const RtcTicks now = rtc_get_ticks();
+  const uint64_t now = pbl_uptime_ticks();
   s_rest_samples[s_rest_next] = (RestSample){.ticks = now, .mv = mv};
   s_rest_next = (s_rest_next + 1) % REST_WINDOW_SAMPLES;
   if (s_rest_count < REST_WINDOW_SAMPLES) {
@@ -191,7 +191,7 @@ static uint16_t prv_rest_voltage(uint16_t mv, bool charging) {
   if (charging) {
     return mv;
   }
-  const RtcTicks window = (RtcTicks)CONFIG_BATTERY_REST_WINDOW_MIN * 60 * RTC_TICKS_HZ;
+  const uint64_t window = (uint64_t)CONFIG_BATTERY_REST_WINDOW_MIN * 60 * PBL_TICK_HZ;
   uint16_t rest = mv;
   for (uint32_t i = 0; i < s_rest_count; i++) {
     if ((now - s_rest_samples[i].ticks) <= window) {

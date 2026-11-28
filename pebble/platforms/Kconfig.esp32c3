@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+if PLATFORM_ESP32C3
+
+config PLATFORM_NAME
+    default "esp32c3"
+
+config PLATFORM_COLOR
+    default y
+
+config PLATFORM_ROUND
+    default y
+
+config PLATFORM_DISPLAY_WIDTH
+    default 240
+
+config PLATFORM_DISPLAY_HEIGHT
+    default 240
+
+config PLATFORM_TOUCH
+    default y
+
+endif # PLATFORM_ESP32C3

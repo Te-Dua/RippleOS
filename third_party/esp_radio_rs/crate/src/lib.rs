@@ -11,11 +11,11 @@ use esp_radio::ble::controller::BleConnector;
 unsafe extern "C" {
     fn pebble_rust_panic_at(file: *const u8, file_len: usize, line: u32) -> !;
     /// PebbleOS kernel heap. esp-radio allocates from our heap, not its own.
-    fn kernel_malloc(size: usize) -> *mut u8;
-    fn kernel_free(ptr: *mut u8);
+    fn pbl_malloc(size: usize) -> *mut u8;
+    fn pbl_free(ptr: *mut u8);
 }
 
-/// Rust's global allocator, backed by the PebbleOS kernel heap. kernel_malloc
+/// Rust's global allocator, backed by the PebbleOS kernel heap. pbl_malloc
 /// guarantees at least 8-byte alignment; anything stricter is satisfied by
 /// over-allocating and stashing the shift in the four bytes before the block.
 struct PebbleHeap;
@@ -24,10 +24,10 @@ unsafe impl core::alloc::GlobalAlloc for PebbleHeap {
     unsafe fn alloc(&self, layout: core::alloc::Layout) -> *mut u8 {
         unsafe {
             if layout.align() <= 8 {
-                return kernel_malloc(layout.size());
+                return pbl_malloc(layout.size());
             }
             let extra = layout.align().max(4);
-            let raw = kernel_malloc(layout.size() + extra);
+            let raw = pbl_malloc(layout.size() + extra);
             if raw.is_null() {
                 return raw;
             }
@@ -42,10 +42,10 @@ unsafe impl core::alloc::GlobalAlloc for PebbleHeap {
     unsafe fn dealloc(&self, ptr: *mut u8, layout: core::alloc::Layout) {
         unsafe {
             if layout.align() <= 8 {
-                kernel_free(ptr);
+                pbl_free(ptr);
             } else {
                 let shift = ptr.wrapping_sub(4).cast::<usize>().read();
-                kernel_free(ptr.wrapping_sub(shift));
+                pbl_free(ptr.wrapping_sub(shift));
             }
         }
     }

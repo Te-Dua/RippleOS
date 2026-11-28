@@ -2,7 +2,8 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 #include <pbl/services/app_cache.h>
-#include <pbl/services/filesystem/pfs.h>
+#include <pbl/fs/fs.h>
+
 #include <string.h>
 
 #include <pbl/kernel/assert.h>
@@ -34,6 +35,15 @@
 #include <system/firmware_storage.h>
 
 PBL_LOG_MODULE_DEFINE(service_put_bytes, CONFIG_SERVICE_PUT_BYTES_LOG_LEVEL);
+
+//! Free bytes on the filesystem, 0 if it cannot say.
+static uint32_t prv_free_space(void) {
+  struct pbl_fs_statvfs stat;
+  if (pbl_fs_statvfs("/", &stat) < 0) {
+    return 0;
+  }
+  return stat.f_bfree * stat.f_frsize;
+}
 
 typedef enum {
   PutBytesIdle = 0x00,
@@ -628,21 +638,19 @@ static void prv_start_timer(uint32_t timeout_ms, bool expects_init) {
 //! a bare size mismatch, which says nothing about whether the space is recoverable: app binaries
 //! the cache can evict look identical to databases it cannot.
 static void prv_log_pfs_usage(void) {
-  PFSFileListEntry *list = pfs_create_file_list(nullptr);
+  struct pbl_fs_dir dir;
+  struct pbl_fs_dirent entry;
   uint32_t total = 0;
-  for (PFSFileListEntry *e = list; e != nullptr; e = (PFSFileListEntry *)e->list_node.next) {
-    const int fd = pfs_open(e->name, OP_FLAG_READ, FILE_TYPE_STATIC, 0);
-    if (fd < 0) {
-      continue;
-    }
-    const uint32_t size = pfs_get_file_size(fd);
-    pfs_close(fd);
-    total += size;
-    PBL_LOG_INFO("  pfs %s %" PRIu32, e->name, size);
+  if (pbl_fs_opendir(&dir, "/") < 0) {
+    return;
   }
+  while (pbl_fs_readdir(&dir, &entry) == 0 && entry.name[0] != '\0') {
+    total += entry.size;
+    PBL_LOG_INFO("  pfs %s %" PRIu32, entry.name, (uint32_t)entry.size);
+  }
+  pbl_fs_closedir(&dir);
   PBL_LOG_INFO("pfs: %" PRIu32 " bytes in files, %" PRIu32 " available", total,
-               get_available_pfs_space());
-  pfs_delete_file_list(list);
+               prv_free_space());
 }
 
 //! Objects that live in the filesystem alongside apps, and so can be made room for by evicting
@@ -760,7 +768,7 @@ static void prv_do_init(void) {
     /* The size is only known here, not when the fetch was requested, so this is the first point
      * that can free the right amount. The cache's own cleanup only frees down to a fixed reserve,
      * which is not enough for an app whose resources are larger than that reserve. */
-    const uint32_t have = get_available_pfs_space();
+    const uint32_t have = prv_free_space();
     if (s_pb_state.total_size > have) {
       const uint32_t shortfall = s_pb_state.total_size - have;
       PBL_LOG_INFO("PutBytes short by %" PRIu32 " bytes for a %" PRIu32 " byte object, evicting",

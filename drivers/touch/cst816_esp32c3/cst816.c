@@ -4,6 +4,7 @@
 //! The ESP32-C3 board's CST816 driver, forked from drivers/touch/cst816 so
 //! that driver stays as upstream has it for the boards that use it.
 
+#include <pbl/kernel/time.h>
 #include "pbl/kernel/sched.h"
 #include "board/board.h"
 #include <pbl/drivers/exti.h>
@@ -108,7 +109,7 @@ static bool s_finger_down = false;
 static bool s_contact_active = false;
 static GPoint s_contact_start;
 static GPoint s_contact_last;
-static RtcTicks s_contact_start_ticks;
+static uint64_t s_contact_start_ticks;
 static TimerID s_contact_timer = TIMER_INVALID_ID;
 
 #endif
@@ -116,7 +117,7 @@ static bool s_tick_running = false;
 static bool s_enabled = false;
 static bool s_reset_scheduled = false;
 static bool s_activity_since_check = false;
-static RtcTicks s_last_irq_ticks = 0;
+static uint64_t s_last_irq_ticks = 0;
 static PBL_MUTEX_DEFINE(s_i2c_lock);
 static TimerID s_rearm_timer = TIMER_INVALID_ID;
 
@@ -233,7 +234,7 @@ static void prv_close_contact(void) {
   const int32_t adx = ABS(dx);
   const int32_t ady = ABS(dy);
   const uint32_t held_ms =
-      (uint32_t)(((rtc_get_ticks() - s_contact_start_ticks) * 1000) / RTC_TICKS_HZ);
+      (uint32_t)(((pbl_uptime_ticks() - s_contact_start_ticks) * 1000) / PBL_TICK_HZ);
 
   ButtonId inject_button = NUM_BUTTONS; /* sentinel: no injection */
   if (MAX(adx, ady) >= CST816_INJECT_SWIPE_MIN_PX) {
@@ -281,7 +282,7 @@ static void prv_process_pending_messages(void* context) {
   s_activity_since_check = true;
 
   // Count interrupts spaced >=2s apart as sleep->awake transitions.
-  RtcTicks now = rtc_get_ticks();
+  uint64_t now = pbl_uptime_ticks();
   if (now - s_last_irq_ticks >= pbl_ms_to_ticks(CST816_WAKE_SPACING_MS)) {
     PBL_ANALYTICS_ADD(touch_driver_wake_cnt, 1);
   }

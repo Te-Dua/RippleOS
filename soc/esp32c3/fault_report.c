@@ -14,7 +14,7 @@
 #include "console/dbgserial.h"
 #include <pbl/kernel/delay.h>
 #include <pbl/logging/logging.h>
-#include "system/reset.h"
+#include <pbl/kernel/reboot.h>
 #include "process_management/arm_thumb_interp.h"
 #include "system/reboot_reason.h"
 #include <pbl/kernel/compiler.h>
@@ -165,7 +165,7 @@ void riscv_soc_fault_record(RebootReasonCode reason_code, uint32_t lr) {
      * attached -- on battery the watch just silently freezes. Go straight to
      * the hard reset rather than through kernel_fault(): an assert there takes
      * core_dump_reset(), and this board's flash driver cannot write. */
-    system_hard_reset(); }
+    pbl_reboot_emergency(); }
 }
 
 void esp32c3_brownout_backoff_wait(void) {

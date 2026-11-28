@@ -33,9 +33,10 @@
 #include <pbl/kernel/delay.h>
 
 
-#include "kernel/kernel_heap.h"
-#include "kernel/pbl_malloc.h"
-#include "pbl/util/heap.h"
+#include <pbl/kernel/heap.h>
+#include <pbl/kernel/malloc.h>
+#include <pbl/kernel/malloc.h>
+
 #include <pbl/logging/logging.h>
 #include <pbl/kernel/assert.h>
 #include <pbl/kernel/fatal.h>
@@ -339,7 +340,7 @@ uint8_t _dram_data_start;
  * connection setup, but worth keeping. */
 static void prv_report_alloc_failure(size_t size) {
   unsigned used, freeb, max_free;
-  heap_calc_totals(kernel_heap_get(), &used, &freeb, &max_free);
+  pbl_heap_stats(pbl_malloc_heap(), &used, &freeb, &max_free);
   PBL_LOG_ERR("esp-radio: ALLOC FAILED size=%u free=%u largest=%u", (unsigned)size, freeb,
               max_free);
 }
@@ -352,7 +353,7 @@ volatile uint32_t g_alloc_n;
 
 void *malloc_internal(size_t size);
 void *malloc_internal(size_t size) {
-  void *p = kernel_malloc(size);
+  void *p = pbl_malloc(size);
   if (g_alloc_n < 48) {
     g_alloc_addr[g_alloc_n] = (uint32_t)p;
     g_alloc_size[g_alloc_n] = (uint16_t)size;
@@ -365,11 +366,11 @@ void *malloc_internal(size_t size) {
 }
 
 void free_internal(void *ptr);
-void free_internal(void *ptr) { kernel_free(ptr); }
+void free_internal(void *ptr) { pbl_free(ptr); }
 
 void *calloc_internal(size_t n, size_t size);
 void *calloc_internal(size_t n, size_t size) {
-  void *p = kernel_zalloc(n * size);
+  void *p = pbl_zalloc(n * size);
   if (p == NULL) {
     prv_report_alloc_failure(n * size);
   }
@@ -381,7 +382,7 @@ size_t get_free_internal_heap_size(void) {
   /* Report the truth. The controller sizes some of its own allocations against
    * this, and a hardcoded answer was a placeholder from bring-up. */
   unsigned used, freeb, max_free;
-  heap_calc_totals(kernel_heap_get(), &used, &freeb, &max_free);
+  pbl_heap_stats(pbl_malloc_heap(), &used, &freeb, &max_free);
   return freeb;
 }
 

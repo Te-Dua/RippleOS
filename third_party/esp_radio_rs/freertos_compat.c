@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "kernel/pbl_malloc.h"
+#include <pbl/kernel/malloc.h>
 #include "pbl/kernel/msgq.h"
 #include "pbl/kernel/sched.h"
 #include "pbl/kernel/sem.h"
@@ -72,13 +72,13 @@ int32_t xTaskGenericCreate(void (*code)(void *), const char *name, uint16_t stac
                            const void *regions) {
   (void)regions;
 
-  struct compat_task *t = kernel_malloc_check(sizeof(*t));
+  struct compat_task *t = pbl_malloc_check(sizeof(*t));
   size_t stack_size = (size_t)stack_words * sizeof(uint32_t);
 
   if (stack_buffer != NULL) {
     t->stack = NULL;  // caller owns it
   } else {
-    stack_buffer = kernel_malloc_check(stack_size);
+    stack_buffer = pbl_malloc_check(stack_size);
     t->stack = stack_buffer;
   }
 
@@ -107,7 +107,7 @@ void vTaskDelete(void *task) {
   // A thread cannot free its own stack while running on it; the controller
   // only deletes threads it created and then never reuses the handle.
   if (t != NULL && t->stack != NULL) {
-    kernel_free(t->stack);
+    pbl_free(t->stack);
     t->stack = NULL;
   }
 }
@@ -132,9 +132,9 @@ void vPortYield(void) { pbl_thread_yield(); }
 
 void *xQueueGenericCreate(uint32_t len, uint32_t item_size, uint8_t kind) {
   (void)kind;
-  struct obj *o = kernel_malloc_check(sizeof(*o));
+  struct obj *o = pbl_malloc_check(sizeof(*o));
   o->kind = OBJ_QUEUE;
-  o->queue.buf = kernel_malloc_check((size_t)len * item_size);
+  o->queue.buf = pbl_malloc_check((size_t)len * item_size);
   pbl_msgq_init(&o->queue.q, o->queue.buf, item_size, len);
   return o;
 }
@@ -204,11 +204,11 @@ void vQueueDelete(void *q) {
   }
   if (o->kind == OBJ_QUEUE) {
     pbl_msgq_deinit(&o->queue.q);
-    kernel_free(o->queue.buf);
+    pbl_free(o->queue.buf);
   } else {
     pbl_sem_deinit(&o->sem);
   }
-  kernel_free(o);
+  pbl_free(o);
 }
 
 uint32_t uxQueueMessagesWaiting(void *q) {
@@ -222,7 +222,7 @@ uint32_t uxQueueMessagesWaiting(void *q) {
 // ---- semaphores -------------------------------------------------------------
 
 void *xQueueCreateCountingSemaphore(uint32_t max, uint32_t initial) {
-  struct obj *o = kernel_malloc_check(sizeof(*o));
+  struct obj *o = pbl_malloc_check(sizeof(*o));
   o->kind = OBJ_SEM;
   pbl_sem_init(&o->sem, initial, max);
   return o;

@@ -23,7 +23,7 @@ typedef struct {
   OutputConfig reset;
 } DisplayPins;
 
-extern const struct pbl_uart *const DBG_UART;
+extern const struct pbl_uart *const CONSOLE_UART;
 //! The AXP2101 rails the panel and touch controller run off.
 extern const struct pbl_device esp32c6_panel_rails;
 extern const DisplayPins *const DISPLAY_PINS;

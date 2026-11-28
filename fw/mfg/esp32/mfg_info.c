@@ -17,8 +17,8 @@ typedef struct {
 } MfgData;
 
 static void prv_update_struct(const MfgData *data) {
-  flash_erase_subsector_blocking(FLASH_REGION_MFG_INFO_BEGIN);
-  flash_write_bytes((const uint8_t *)data, FLASH_REGION_MFG_INFO_BEGIN, sizeof(*data));
+  pbl_flash_erase(FLASH, FLASH_REGION_MFG_INFO_BEGIN, SUBSECTOR_SIZE_BYTES);
+  pbl_flash_write(FLASH, FLASH_REGION_MFG_INFO_BEGIN, (const uint8_t *)data, sizeof(*data));
 }
 
 // No stored mfg info to read: the watch is flashed as a single image and

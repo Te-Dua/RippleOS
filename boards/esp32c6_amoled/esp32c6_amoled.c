@@ -21,6 +21,8 @@
 #include <pbl/drivers/backlight/co5300.h>
 #include <pbl/drivers/display/co5300.h>
 #include <pbl/drivers/touch/ft3168/ft3168.h>
+#include <pbl/drivers/flash/esp32c6.h>
+#include <pbl/drivers/rtc/retained.h>
 #include <pbl/drivers/temperature/esp32.h>
 #include <pbl/drivers/vibe/none.h>
 #include <pbl/drivers/i2c.h>
@@ -38,7 +40,7 @@
 /* 0x6000f000 here, not the C3's 0x60043000. */
 PBL_UART_ESP32_USJ_DEFINE(s_usj, "usj", 0x6000F000);
 
-const struct pbl_uart *const DBG_UART = &s_usj.uart;
+const struct pbl_uart *const CONSOLE_UART = &s_usj.uart;
 
 /* Width and height are the render geometry, not the glass -- the driver
  * doubles into 410x502. */
@@ -342,8 +344,6 @@ bool esp32c6_light_sleep_allowed(bool *bt) {
 #endif
 
 void board_launcher_post_init(void) {
-  extern void esp32c6_tick_start(void);
-  esp32c6_tick_start();
 
   prv_cpu_clock_up();
 
@@ -432,6 +432,11 @@ const struct pbl_backlight *const BACKLIGHT = &pbl_backlight_co5300;
 const struct pbl_touch *const TOUCH = &pbl_touch_ft3168;
 
 const struct pbl_temp *const DIE_TEMP = &pbl_temp_esp32c6;
+
+/* The wall clock: the time last set, on the kernel uptime. */
+const struct pbl_rtc *const RTC = RETAINED_RTC;
+
+const struct pbl_flash *const FLASH = &pbl_flash_esp32c6;
 
 /* No motor: notifications chime on the speaker instead. */
 const struct pbl_vibe *const VIBE = NONE_VIBE;

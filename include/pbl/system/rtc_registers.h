@@ -66,6 +66,15 @@ extern uint32_t retained_read(uint8_t id);
 #define REBOOT_REASON_STUCK_TASK_CALLBACK       6
 #define RTC_BKP_FLASH_ERASE_PROGRESS            7
 #define SLOT_OF_LAST_LAUNCHED_APP               8
+#define CURRENT_TIME_REGISTER                   9
+#define RTC_TIMEZONE_ABBR_START                 10
+#define RTC_TIMEZONE_ABBR_END_TZID_DSTID        11
+#define RTC_TIMEZONE_GMTOFFSET                  12
+#define RTC_TIMEZONE_DST_START                  13
+#define RTC_TIMEZONE_DST_END                    14
+
+extern void retained_write(uint8_t id, uint32_t value);
+extern uint32_t retained_read(uint8_t id);
 
 #elif defined(CONFIG_QEMU) || defined(CONFIG_SOC_POSIX) || defined(CONFIG_SOC_RISCV)
 /* QEMU backup registers mapped to MMIO backup region (indices 0..15) */

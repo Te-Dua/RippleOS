@@ -17,6 +17,7 @@
  * happens when touch work runs at interrupt priority on this family.
  */
 
+#include <pbl/kernel/time.h>
 #include "applib/graphics/gtypes.h"
 #include "pbl/kernel/mutex.h"
 #include "pbl/kernel/sched.h"
@@ -119,7 +120,7 @@ volatile uint32_t g_ft3168_samples;
 volatile uint32_t g_ft3168_contact_ms;  /* total time a finger was down */
 volatile uint8_t g_ft3168_regs[6];  /* A3 id, A4 mode, A5 pwr, A6 fw, A8 vendor, ok */
 
-static RtcTicks s_measure_start_ticks;
+static uint64_t s_measure_start_ticks;
 
 /*
  * Gesture derivation.
@@ -137,8 +138,8 @@ static RtcTicks s_measure_start_ticks;
 
 static bool s_gesture_active;
 static GPoint s_gesture_start;
-static RtcTicks s_gesture_start_ticks;
-static RtcTicks s_last_tap_ticks;
+static uint64_t s_gesture_start_ticks;
+static uint64_t s_last_tap_ticks;
 #ifdef CONFIG_TOUCH_ONLY_INPUT
 //! Decided when the contact opens: whether this one may stand in for a button.
 static bool s_inject_allowed;
@@ -265,9 +266,9 @@ static void prv_close_contact(void) {
   const int16_t dy = s_contact_last.y - s_gesture_start.y;
   const int32_t adx = ABS(dx);
   const int32_t ady = ABS(dy);
-  const RtcTicks now = rtc_get_ticks();
+  const uint64_t now = pbl_uptime_ticks();
   const uint32_t held_ms =
-      (uint32_t)(((now - s_gesture_start_ticks) * 1000) / RTC_TICKS_HZ);
+      (uint32_t)(((now - s_gesture_start_ticks) * 1000) / PBL_TICK_HZ);
 
   const bool is_swipe = (MAX(adx, ady) >= FT3168_SWIPE_MIN_PX);
   const bool is_tap = !is_swipe && (held_ms <= FT3168_TAP_MAX_MS);
@@ -284,7 +285,7 @@ static void prv_close_contact(void) {
     const uint32_t since_last_ms =
         (s_last_tap_ticks == 0)
             ? UINT32_MAX
-            : (uint32_t)(((now - s_last_tap_ticks) * 1000) / RTC_TICKS_HZ);
+            : (uint32_t)(((now - s_last_tap_ticks) * 1000) / PBL_TICK_HZ);
     const bool is_double = (since_last_ms <= FT3168_DOUBLE_TAP_GAP_MS);
 
     touch_handle_gesture(is_double ? TouchGesture_DoubleTap : TouchGesture_Tap,
@@ -330,7 +331,7 @@ static void prv_report_up(void) {
     s_contact_active = false;
     if (s_measure_start_ticks != 0) {
       g_ft3168_contact_ms +=
-          (uint32_t)(((rtc_get_ticks() - s_measure_start_ticks) * 1000) / RTC_TICKS_HZ);
+          (uint32_t)(((pbl_uptime_ticks() - s_measure_start_ticks) * 1000) / PBL_TICK_HZ);
       s_measure_start_ticks = 0;
     }
     touch_handle_update(TouchState_FingerUp, s_contact_last.x, s_contact_last.y);
@@ -391,7 +392,7 @@ static void prv_process_pending_messages(void *context) {
   if (event != FT3168_EVENT_LIFT_UP && !s_gesture_active) {
     s_gesture_active = true;
     s_gesture_start = point;
-    s_gesture_start_ticks = rtc_get_ticks();
+    s_gesture_start_ticks = pbl_uptime_ticks();
 #ifdef CONFIG_TOUCH_ONLY_INPUT
     /* Decided once, when the contact opens: stay quiet about buttons while the
      * foreground app owns touch itself or touch navigation is running, so one
@@ -406,7 +407,7 @@ static void prv_process_pending_messages(void *context) {
     prv_report_up();
   } else {
     if (!s_contact_active) {
-      s_measure_start_ticks = rtc_get_ticks();
+      s_measure_start_ticks = pbl_uptime_ticks();
     }
     s_contact_active = true;
     touch_handle_update(TouchState_FingerDown, point.x, point.y);

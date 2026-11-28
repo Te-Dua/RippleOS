@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+if PLATFORM_RISCV_QEMU
+
+config PLATFORM_NAME
+    default "riscv_qemu"
+
+config PLATFORM_DISPLAY_WIDTH
+    default 144
+
+config PLATFORM_DISPLAY_HEIGHT
+    default 168
+
+endif # PLATFORM_RISCV_QEMU
