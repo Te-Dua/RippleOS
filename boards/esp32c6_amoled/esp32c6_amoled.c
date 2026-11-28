@@ -21,7 +21,7 @@
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/i2c/esp32c6.h>
 #include <pbl/drivers/battery/axp2101.h>
-#include <pbl/drivers/imu/posix.h>
+#include <pbl/drivers/imu/qmi8658/qmi8658.h>
 #include <pbl/logging/logging.h>
 #include "esp32c6_intr.h"
 #include "kernel/fault_handling.h"
@@ -423,6 +423,15 @@ void board_launcher_post_init(void) {
 #endif
 }
 
-const struct pbl_accel *const ACCEL = POSIX_ACCEL;
+/* ── QMI8658 IMU ───────────────────────────────────────────────── */
+
+/* Measured on the board: with 12 o'clock up the sensor's X reads +1 g, with
+ * 3 o'clock up its Y reads -1 g, and face up its Z reads +1 g. Pebble reports
+ * the gravity vector (face up is z = -1000), hence the signs. */
+PBL_QMI8658_DEFINE(s_qmi8658, &s_i2c0.bus, 0x6B,
+                   .axis_map = {[AXIS_X] = 1, [AXIS_Y] = 0, [AXIS_Z] = 2},
+                   .axis_dir = {[AXIS_X] = 1, [AXIS_Y] = -1, [AXIS_Z] = -1});
+
+const struct pbl_accel *const ACCEL = &s_qmi8658.accel;
 
 const struct pbl_als *const ALS = POSIX_ALS;

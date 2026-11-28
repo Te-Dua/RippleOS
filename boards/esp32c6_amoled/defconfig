@@ -86,10 +86,10 @@ CONFIG_ESP_BT_CONTROLLER=y
 CONFIG_ESP_BT_RUST_CONTROLLER=y
 # CONFIG_ESP_BT_AUTOSTART is not set
 
-# No accelerometer or light sensor driver: the host-build drivers report a
-# still, face-up watch in the dark.
+# QMI8658 accelerometer on I2C0. No light sensor driver: the host-build one
+# reports darkness.
 CONFIG_ACCEL=y
-CONFIG_ACCEL_POSIX=y
+CONFIG_ACCEL_QMI8658=y
 CONFIG_AMBIENT_LIGHT=y
 CONFIG_AMBIENT_LIGHT_POSIX=y
 
