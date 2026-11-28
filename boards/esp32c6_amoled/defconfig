@@ -102,3 +102,7 @@ CONFIG_ESP32C6_LIGHT_SLEEP_BT=y
 CONFIG_BATTERY_REST_WINDOW_MIN=20
 # The curve is measured on this cell, so show the level to the percent.
 CONFIG_BATTERY_PERCENT_1_STEP=y
+# The time-based warnings (18 h and 12 h left) would fire at about 40% and
+# 30% on a watch that lasts two days.
+CONFIG_BATTERY_WARNING_FIRST_PERCENT=25
+CONFIG_BATTERY_WARNING_SECOND_PERCENT=10
