@@ -81,7 +81,7 @@ const DisplayPins *const DISPLAY_PINS = &s_display_pins;
 
 const BoardConfigPower BOARD_CONFIG_POWER = {
   .low_power_threshold = 2U,
-  .battery_capacity_hours = 48U,
+  .battery_capacity_hours = 43U,
 };
 
 const BoardConfig BOARD_CONFIG = {

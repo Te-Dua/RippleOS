@@ -12,6 +12,7 @@ typedef struct VoltagePoint {
   uint16_t voltage;
 } VoltagePoint;
 
+#ifndef CONFIG_BOARD_ESP32C6_AMOLED
 // When the voltage drops below these (mV), the watch will start heading for standby (after delay)
 #define BATTERY_CRITICAL_VOLTAGE_CHARGING    3550
 #define BATTERY_CRITICAL_VOLTAGE_DISCHARGING 3300
@@ -47,6 +48,48 @@ static const VoltagePoint charge_curve[] = {
   {90, 4175},
   {100, 4260}
 };
+
+#else
+#define BATTERY_CRITICAL_VOLTAGE_CHARGING    3355
+#define BATTERY_CRITICAL_VOLTAGE_DISCHARGING 3300
+// 250 mAh cell, measured over two discharges at normal use, from a rested full
+// charge to standby. Each percent is the same share of the runtime: the cell
+// sits near 3.6-3.7 V for half of it. 2% is where low power mode starts.
+static VoltagePoint discharge_curve[] = {
+  {0, BATTERY_CRITICAL_VOLTAGE_DISCHARGING},
+  {2, 3487},
+  {5, 3513},
+  {10, 3546},
+  {20, 3587},
+  {30, 3610},
+  {40, 3638},
+  {50, 3667},
+  {60, 3738},
+  {70, 3864},
+  {80, 3943},
+  {90, 4026},
+  {100, 4101}
+};
+
+// The discharge curve raised by the charge current's drop across the cell,
+// about 55 mV, then held near the 4.2 V constant-voltage limit at the top.
+static const VoltagePoint charge_curve[] = {
+  {0, BATTERY_CRITICAL_VOLTAGE_CHARGING},
+  {2, 3542},
+  {5, 3568},
+  {10, 3601},
+  {20, 3642},
+  {30, 3665},
+  {40, 3693},
+  {50, 3722},
+  {60, 3793},
+  {70, 3919},
+  {80, 3998},
+  {90, 4081},
+  {100, 4180}
+};
+
+#endif
 
 static const uint8_t NUM_DISCHARGE_POINTS = PBL_ARRAY_SIZE(discharge_curve);
 static const uint8_t NUM_CHARGE_POINTS = PBL_ARRAY_SIZE(charge_curve);
