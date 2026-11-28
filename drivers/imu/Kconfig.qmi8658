@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+config ACCEL_QMI8658
+    bool "QST QMI8658"
+    depends on I2C
+    help
+      Support for the QST QMI8658 accelerometer/gyroscope.
+
+if ACCEL_QMI8658
+
+config ACCEL_QMI8658_SCALE_MG
+    int "Full-scale range (mg)"
+    default 4000
+    help
+      Acceleration full-scale range in mg (2000, 4000, 8000 or 16000).
+
+endif # ACCEL_QMI8658

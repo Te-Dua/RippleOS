@@ -21,6 +21,7 @@ if ACCEL
 
 rsource "Kconfig.lis2dw12"
 rsource "Kconfig.lsm6dso"
+rsource "Kconfig.qmi8658"
 rsource "Kconfig.accel_sim"
 
 endif # ACCEL
