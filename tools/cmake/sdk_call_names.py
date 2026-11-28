@@ -46,7 +46,8 @@ def main():
     args = ap.parse_args()
 
     src = open(args.input).read()
-    start = src.index("g_pbl_system_tbl[] = {")
+    # The table's size may carry padding, "g_pbl_system_tbl[N + CONFIG_SDK_TABLE_PADDING]"
+    start = re.search(r"g_pbl_system_tbl\[[^\]]*\] = \{", src).start()
     end = src.index("};", start)
     body = src[start:end].split("\n")[1:]
 

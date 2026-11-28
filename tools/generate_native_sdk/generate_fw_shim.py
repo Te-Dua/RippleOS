@@ -23,7 +23,13 @@ def gen_function_pointer_array(functions):
             output.append(f"extern void {f.impl_name}();")
 
     output.append("")
-    output.append("const void* const g_pbl_system_tbl[] = {")
+    # Spare zero entries for apps built against a newer SDK, see SDK_TABLE_PADDING
+    output.append("#ifndef CONFIG_SDK_TABLE_PADDING")
+    output.append("#define CONFIG_SDK_TABLE_PADDING 0")
+    output.append("#endif")
+    output.append(
+        f"const void* const g_pbl_system_tbl[{len(functions)} + CONFIG_SDK_TABLE_PADDING] = {{"
+    )
 
     function_ptrs = []
     for f in functions:

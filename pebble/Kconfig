@@ -229,6 +229,18 @@ config APP_SCALING_DEFAULT_MODE
       the app with a bezel, 1 scales it with nearest-neighbour, 2 scales
       it bilinearly.
 
+config SDK_TABLE_PADDING
+    int "Spare SDK table entries for apps from newer SDKs"
+    default 256 if RISCV
+    default 0
+    help
+      Zero entries appended to the table of SDK functions apps call. With
+      some, apps built against a newer SDK minor than this firmware are
+      accepted: a newer minor only adds functions, and an app that calls
+      one this firmware lacks reads a zero from the padding, which stops
+      the app rather than jumping to whatever follows the table. The
+      RISC-V port runs apps under an interpreter that stops it that way.
+
 config ORIENTATION_MANAGER
     bool "Orientation manager UI"
     help

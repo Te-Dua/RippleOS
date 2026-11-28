@@ -205,6 +205,12 @@ bool app_install_entry_is_quick_launch_visible_only(const AppInstallEntry *entry
 }
 
 bool app_install_entry_is_SDK_compatible(const AppInstallEntry *entry) {
+#if CONFIG_SDK_TABLE_PADDING > 0
+  // A newer minor only adds functions, and calling one this firmware lacks stops the app
+  if (entry->sdk_version.major == PROCESS_INFO_CURRENT_SDK_VERSION_MAJOR) {
+    return true;
+  }
+#endif
   return (entry->sdk_version.major == PROCESS_INFO_CURRENT_SDK_VERSION_MAJOR &&
           entry->sdk_version.minor <= PROCESS_INFO_CURRENT_SDK_VERSION_MINOR);
 }
