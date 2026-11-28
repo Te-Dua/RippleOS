@@ -56,6 +56,10 @@ struct pbl_thread *g_riscv_bad_thread;
 //! placement is what the section is for.
 struct pbl_thread *pbl_cur __attribute__((section(".kernel_unpriv_ro_bss")));
 
+void arch_cur_set(struct pbl_thread *t) {
+  pbl_cur = t;
+}
+
 // Trap nesting, so arch_in_isr() can answer without a core register for it.
 // Not static: the trap entry reads it to decide whether it is the outermost
 // trap, and so whether to move to the interrupt stack.
@@ -80,7 +84,7 @@ void arch_thread_init(struct pbl_thread *t, void (*entry)(void *), void *arg) {
 }
 
 // No MPU on this core, so a thread carries no region state.
-void arch_thread_regions_set(struct pbl_thread *t, const MpuRegion *const *regions) {
+void arch_thread_regions_set(struct pbl_thread *t, const struct pbl_mpu_region *const *regions) {
   (void)t;
   (void)regions;
 }

@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <board_esp32.h>
+
 #include <pbl/device.h>
 #include <pbl/drivers/uart.h>
 
@@ -27,7 +29,6 @@ extern const struct pbl_uart *const CONSOLE_UART;
 //! The AXP2101 rails the panel and touch controller run off.
 extern const struct pbl_device esp32c6_panel_rails;
 extern const DisplayPins *const DISPLAY_PINS;
-extern MicDevice * const MIC;
 extern const BoardConfigPower BOARD_CONFIG_POWER;
 extern const BoardConfig BOARD_CONFIG;
 extern const BoardConfigButton BOARD_CONFIG_BUTTON;

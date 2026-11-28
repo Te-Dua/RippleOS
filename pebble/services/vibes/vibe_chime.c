@@ -13,7 +13,7 @@
 #include <stdlib.h>
 
 #include <pbl/kernel/mutex.h>
-#include <pbl/services/new_timer/new_timer.h>
+#include <pbl/kernel/work.h>
 #include <pbl/services/speaker/speaker_service.h>
 #include <pbl/util/math.h>
 #include <pbl/util/size.h>
@@ -32,9 +32,9 @@
 //! Feeding gives up once the ring has taken nothing for this long: something
 //! of higher priority has the speaker.
 #define CHIME_STALL_MS 1000
-//! The stream is written as the timer task, so it never touches another
-//! task's stream.
-#define CHIME_OWNER PebbleTask_NewTimers
+//! The stream is written from the high priority work queue, so it never
+//! touches another task's stream.
+#define CHIME_OWNER PebbleTask_SysWorkqHigh
 
 //! A major pentatonic from A5 up to A6; stronger steps strike higher.
 static const float s_scale_hz[] = {880.0f, 987.8f, 1108.7f, 1318.5f, 1480.0f, 1760.0f};
@@ -60,7 +60,6 @@ typedef struct {
 } ChimeVoice;
 
 static PBL_MUTEX_DEFINE(s_lock);
-static TimerID s_timer = TIMER_INVALID_ID;
 static bool s_playing;
 
 static ChimeStrike s_strikes[CHIME_MAX_STRIKES];
@@ -173,8 +172,11 @@ static int16_t prv_next_sample(void) {
 
 // ---- feeding the speaker --------------------------------------------------------
 
+static void prv_feed_work(struct pbl_work *work);
+static PBL_DELAYED_WORK_DEFINE(s_feed_work, prv_feed_work);
+
 static void prv_finish_locked(bool stop_speaker) {
-  new_timer_stop(s_timer);
+  pbl_delayed_work_cancel(&s_feed_work);
   if (stop_speaker) {
     speaker_service_stop_owned(CHIME_OWNER);
   } else {
@@ -215,10 +217,13 @@ static void prv_feed_locked(void) {
   }
 }
 
-static void prv_feed_timer_cb(void *data) {
+static void prv_feed_work(struct pbl_work *work) {
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
   if (s_playing) {
     prv_feed_locked();
+  }
+  if (s_playing) {
+    pbl_delayed_work_schedule_next(&s_feed_work, pbl_ms_to_ticks(CHIME_FEED_MS));
   }
   pbl_mutex_unlock(&s_lock);
 }
@@ -251,12 +256,9 @@ static void prv_start_locked(void) {
   s_chunk_sent = 0;
   s_stalled_ms = 0;
   s_playing = true;
-  if (s_timer == TIMER_INVALID_ID) {
-    s_timer = new_timer_create();
-  }
   prv_feed_locked();
   if (s_playing) {
-    new_timer_start(s_timer, CHIME_FEED_MS, prv_feed_timer_cb, NULL, TIMER_START_FLAG_REPEATING);
+    pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_feed_work, PBL_MSEC(CHIME_FEED_MS));
   }
 }
 

@@ -70,7 +70,7 @@ for f in files:
 
   set(PBL_SDK_DIR ${sdk_dir} PARENT_SCOPE)
   # The jump table's names, so the ARM interpreter can report an app's OS calls by name.
-  set(names_c ${PROJECT_BINARY_DIR}/src/fw/sdk_call_names.auto.c)
+  set(names_c ${PROJECT_BINARY_DIR}/pebble/sdk_call_names.auto.c)
   add_custom_command(
     OUTPUT ${names_c}
     COMMAND ${PYTHON_EXECUTABLE} ${PBL_BASE}/tools/cmake/sdk_call_names.py

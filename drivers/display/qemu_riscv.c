@@ -10,7 +10,7 @@
 
 #include <pbl/drivers/display/display.h>
 #include "qemu_riscv_pbw.h"
-#include "board/display.h"
+#include <applib/platform.h>
 
 #include <stdint.h>
 #include <string.h>

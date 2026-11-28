@@ -4,7 +4,7 @@
 #include "arm_thumb_isa.h"
 
 #include "console/dbgserial.h"
-#include "kernel/memory_layout.h"
+#include "process_management/process_regions.h"
 
 #include <inttypes.h>
 #include <string.h>
@@ -22,9 +22,8 @@ static bool prv_in_mem(const ArmCpu *cpu, uint32_t addr, uint32_t need) {
 }
 
 static bool prv_in_app_ram(uint32_t addr, uint32_t need) {
-  const MpuRegion *region = memory_layout_get_app_region();
-  return region &&
-         memory_layout_is_buffer_in_region(region, (const void *)(uintptr_t)addr, need);
+  const struct pbl_mpu_region *region = process_region_app();
+  return region && pbl_mpu_region_contains_buffer(region, (const void *)(uintptr_t)addr, need);
 }
 
 uint32_t arm_isa_ret8_hidden[2];

@@ -47,7 +47,7 @@ include(sdk)
 if(NOT CONFIG_RECOVERY_FW AND (CONFIG_CPU_CORTEX_M OR CONFIG_SAMSA OR CONFIG_RISCV))
   pbl_native_sdk()
   add_dependencies(pbl_generated_headers pbl_native_sdk)
-  set(PBL_FIRMWARE_SOURCES ${PBL_PEBBLE_AUTO_C})
+  set(PBL_FIRMWARE_SOURCES ${PBL_PEBBLE_AUTO_C} ${PBL_SDK_CALL_NAMES_C})
   pbl_sdk()
 endif()
 

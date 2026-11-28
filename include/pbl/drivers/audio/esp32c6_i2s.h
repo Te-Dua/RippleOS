@@ -40,3 +40,9 @@ void audio_i2s_stop(AudioI2SDir dir);
 void audio_i2s_set_volume(int volume);
 //! Microphone gain in dB (0..37).
 void audio_i2s_set_mic_gain(int db);
+
+struct pbl_audio_ops;
+
+//! SPEAKER on the ES8311 and MIC on the ES7210, for PBL_AUDIO_INIT().
+extern const struct pbl_audio_ops pbl_audio_esp32c6_speaker_ops;
+extern const struct pbl_audio_ops pbl_audio_esp32c6_mic_ops;

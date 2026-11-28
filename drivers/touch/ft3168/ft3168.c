@@ -21,7 +21,7 @@
 #include "applib/graphics/gtypes.h"
 #include "pbl/kernel/mutex.h"
 #include "pbl/kernel/sched.h"
-#include "board/board.h"
+#include <pbl/board.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/drivers/gpio.h>
 #include <pbl/drivers/i2c.h>
@@ -33,8 +33,7 @@
 #include "pbl/kernel/types.h"
 #include <pbl/kernel/delay.h>
 #include "pbl/services/light.h"
-#include "pbl/services/new_timer/new_timer.h"
-#include "pbl/services/system_task.h"
+#include <pbl/kernel/work.h>
 #include "pbl/services/touch/touch.h"
 #include <pbl/logging/logging.h>
 #include "pbl/util/math.h"
@@ -101,7 +100,6 @@ PBL_LOG_MODULE_DEFINE(driver_touch_ft3168, CONFIG_DRIVER_TOUCH_LOG_LEVEL);
 
 static bool s_enabled;
 static bool s_tick_running;
-static TimerID s_rearm_timer = TIMER_INVALID_ID;
 static PBL_MUTEX_DEFINE(s_i2c_lock);
 
 static bool s_contact_active;
@@ -150,9 +148,6 @@ static void prv_process_pending_messages(void *context);
 
 void ft3168_set_tick_running(void) { s_tick_running = true; }
 
-void ft3168_post_tick_init(void) {
-  s_rearm_timer = new_timer_create();
-}
 
 static bool prv_read_data(uint8_t reg, uint8_t *result, uint16_t size) {
   pbl_mutex_lock(&s_i2c_lock, PBL_FOREVER);
@@ -210,29 +205,41 @@ static void prv_hw_reset(void) {
   prv_delay_ms(FT3168_POR_DELAY_TIME);
 }
 
-/* NewTimer callback -- re-arms the EXTI after the deferred delay. */
-static void prv_rearm_cb(void *unused) {
+/* Re-arms the EXTI after the deferred delay. */
+static void prv_rearm_now(void) {
   if (s_enabled) {
     exti_enable(FT3168->int_exti);
   }
 }
+
+static void prv_rearm_work(struct pbl_work *work) {
+  prv_rearm_now();
+}
+
+static PBL_DELAYED_WORK_DEFINE(s_rearm, prv_rearm_work);
+
+static void prv_read_work(struct pbl_work *work) {
+  prv_process_pending_messages(nullptr);
+}
+
+static PBL_WORK_DEFINE(s_read, prv_read_work);
 
 static void prv_exti_cb(void) {
   g_ft3168_irqs++;
   /* Mask first: the chip holds INT asserted for as long as there is data, so
    * leaving it enabled re-enters this handler before the read has run. */
   exti_disable(FT3168->int_exti);
-  system_task_add_callback_from_isr(prv_process_pending_messages, nullptr);
+  pbl_work_submit_boosted(&pbl_sys_workq, &s_read);
 }
 
 static void prv_rearm(void) {
-  if (FT3168_REARM_DELAY_MS > 0 && s_rearm_timer != TIMER_INVALID_ID) {
-    new_timer_start(s_rearm_timer, FT3168_REARM_DELAY_MS, prv_rearm_cb, NULL, 0);
+  if (FT3168_REARM_DELAY_MS > 0) {
+    pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_rearm, PBL_MSEC(FT3168_REARM_DELAY_MS));
   } else {
-    /* Straight back on: this runs at the end of the read, on the system task,
+    /* Straight back on: this runs at the end of the read, on the system work queue,
      * so the data has already been drained and any edge the chip raises from
      * here is a new report. */
-    prv_rearm_cb(NULL);
+    prv_rearm_now();
   }
 }
 

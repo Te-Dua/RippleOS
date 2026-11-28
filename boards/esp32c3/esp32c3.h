@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <board_esp32.h>
+
 #include <pbl/drivers/i2c/esp32c3.h>
 #include <pbl/drivers/uart.h>
 
@@ -19,7 +21,6 @@
 extern const struct pbl_uart *const CONSOLE_UART;
 //! The I2C bus the touch controller sits on.
 extern const struct pbl_i2c_esp32c3 esp32c3_i2c0;
-extern MicDevice * const MIC;
 extern const BoardConfigPower BOARD_CONFIG_POWER;
 extern const BoardConfig BOARD_CONFIG;
 extern const BoardConfigButton BOARD_CONFIG_BUTTON;

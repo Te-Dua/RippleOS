@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include <board/board.h>
+#include <pbl/board.h>
 
 /**
  * @defgroup drivers_exti External interrupts

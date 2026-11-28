@@ -8,7 +8,6 @@
 #include <stdint.h>
 
 #include "esp32c6_sleep.h"
-#include "kernel/util/idle.h"
 #include "pbl/drivers/mcu_reboot_reason.h"
 #include "pbl/kernel/idle.h"
 #include <pbl/util/size.h>
@@ -180,9 +179,6 @@ const struct pbl_idle_state pbl_soc_idle_states[] = {
 const size_t pbl_soc_num_idle_states = ARRAY_LENGTH(pbl_soc_idle_states);
 
 int pbl_soc_idle_state_limit(void) {
-  if (!idle_is_allowed()) {
-    return -1;
-  }
 #ifdef CONFIG_ESP32C6_LIGHT_SLEEP
   bool bt = false;
   if (s_sleep_inhibit == 0 && esp32c6_light_sleep_allowed(&bt)) {

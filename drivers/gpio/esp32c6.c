@@ -13,7 +13,7 @@
  * per-pin arrays and is the one most likely to have moved.
  */
 
-#include <board/board.h>
+#include <pbl/board.h>
 
 #include <stdint.h>
 

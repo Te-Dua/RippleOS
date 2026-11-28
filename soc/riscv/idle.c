@@ -10,7 +10,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "kernel/util/idle.h"
 #include "system/reboot_reason.h"
 #include "pbl/drivers/mcu_reboot_reason.h"
 #include "pbl/kernel/idle.h"

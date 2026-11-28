@@ -12,7 +12,7 @@
 #include <pbl/kernel/delay.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/imu/units.h>
-#include <pbl/services/new_timer/new_timer.h>
+#include <pbl/kernel/work.h>
 #include <pbl/util/math.h>
 #include <pbl/util/misc.h>
 
@@ -267,10 +267,11 @@ static void prv_collect_fifo(void) {
   prv_report_samples(samples);
 }
 
-static void prv_poll_timer_cb(void *data) {
+static void prv_poll_work(struct pbl_work *work) {
   pbl_accel_lock(&s_dev->accel);
   if (s_dev->state->num_samples > 0U) {
     prv_collect_fifo();
+    pbl_delayed_work_schedule_next(&s_dev->state->poll_work, s_dev->state->poll_period);
   }
   pbl_accel_unlock(&s_dev->accel);
 }
@@ -279,13 +280,13 @@ static void prv_update_poll_timer(void) {
   QMI8658State *state = s_dev->state;
 
   if (state->num_samples == 0U || state->sampling_interval_us == 0U) {
-    new_timer_stop(state->poll_timer);
+    pbl_delayed_work_cancel(&state->poll_work);
     return;
   }
   const uint32_t batch = MIN(state->num_samples, QMI8658_POLL_MAX_SAMPLES);
   const uint32_t period_ms = MAX((batch * state->sampling_interval_us) / 1000U, 1U);
-  new_timer_start(state->poll_timer, period_ms, prv_poll_timer_cb, NULL,
-                  TIMER_START_FLAG_REPEATING);
+  state->poll_period = pbl_ms_to_ticks(period_ms);
+  pbl_delayed_work_reschedule(&pbl_sys_workq_high, &state->poll_work, PBL_MSEC(period_ms));
 }
 
 static bool prv_set_accel_enabled(bool on) {
@@ -381,7 +382,7 @@ static int prv_init(const struct pbl_accel *accel) {
     return -EIO;
   }
 
-  s_dev->state->poll_timer = new_timer_create();
+  pbl_delayed_work_init(&s_dev->state->poll_work, prv_poll_work);
 
   return 0;
 }

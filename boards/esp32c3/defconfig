@@ -42,8 +42,6 @@ CONFIG_I2C=y
 
 CONFIG_TOUCH=y
 
-# Disable PULSE logging — no PULSE host on bare-metal ESP32-C3
-# CONFIG_PULSE_EVERYWHERE is not set
 CONFIG_ESP_BT_CONTROLLER=y
 CONFIG_ESP_BT_RUST_CONTROLLER=y
 
@@ -83,7 +81,6 @@ CONFIG_TOUCH_NAV_PAN_UPDATE_MS=0
 # never reachable. 96 keeps more than three times the observed peak, and
 # exhaustion is fatal so the margin is deliberate. What this frees is handed
 # straight to the app segment below, which leaves the kernel heap where it was.
-CONFIG_TASK_TIMER_POOL_SIZE=64
 
 # No accelerometer or light sensor driver: the host-build drivers report a
 # still, face-up watch in the dark.

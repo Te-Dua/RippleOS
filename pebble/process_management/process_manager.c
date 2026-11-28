@@ -563,9 +563,8 @@ bool process_manager_make_process_safe_to_kill(PebbleTask task, bool gracefully)
     // The reservations the app segment competes with. Plain field reads only: walking the heap
     // or this app's dying stack from here hangs the ESP boards.
     const struct pbl_heap *const kheap = pbl_malloc_heap();
-    APP_LOG(APP_LOG_LEVEL_INFO, "timers peak %u of %u, kheap peak %u of %u",
-            (unsigned)task_timer_pool_peak(), (unsigned)task_timer_pool_size(),
-            (unsigned)kheap->high_water_mark, (unsigned)pbl_heap_size(kheap));
+    APP_LOG(APP_LOG_LEVEL_INFO, "kheap peak %u of %u", (unsigned)kheap->high_water_mark,
+            (unsigned)pbl_heap_size(kheap));
     pebble_task_log_stack_free();
 #endif
   }

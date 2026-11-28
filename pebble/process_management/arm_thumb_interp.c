@@ -48,7 +48,7 @@ extern const void *const g_pbl_system_tbl[];
 #include "applib/ui/window.h"
 #include "applib/unobstructed_area_service.h"
 #include "console/dbgserial.h"
-#include "kernel/memory_layout.h"
+#include "process_management/process_regions.h"
 
 #include <inttypes.h>
 #include <stdint.h>
@@ -914,13 +914,13 @@ bool arm_thumb_interp_run(void *image, size_t image_bytes, size_t code_bytes,
   {
     /* The ranges a guest access is checked against, so a refused address in a fault report can be
      * placed: inside its own image, inside the app's RAM, or somewhere else entirely. */
-    const MpuRegion *app = memory_layout_get_app_region();
+    const struct pbl_mpu_region *app = process_region_app();
     char line[112];
     dbgserial_putstr_fmt(line, sizeof(line),
                          "[rv] arm_app: image 0x%" PRIx32 "+0x%" PRIx32 " code=0x%" PRIx32
                          " appram 0x%" PRIx32 "+0x%" PRIx32,
                          s_cpu.image_base, s_cpu.image_bytes, s_cpu.code_bytes,
-                         app ? (uint32_t)app->base_address : 0u, app ? (uint32_t)app->size : 0u);
+                         app ? (uint32_t)app->base : 0u, app ? (uint32_t)app->size : 0u);
   }
 
   uint32_t steps = 0;

@@ -603,9 +603,9 @@ enum SettingsDisplayItem {
 
 #ifdef CONFIG_TOUCH
 static const char *s_touch_scroll_mode_labels[TouchScrollModeCount] = {
-  [TouchScrollMode_Buttons] = i18n_noop("Steps"),
-  [TouchScrollMode_Drag] = i18n_noop("Drag"),
-  [TouchScrollMode_Fling] = i18n_noop("Drag + Fling"),
+  [TouchScrollMode_Buttons] = pbl_i18n_noop("Steps"),
+  [TouchScrollMode_Drag] = pbl_i18n_noop("Drag"),
+  [TouchScrollMode_Fling] = pbl_i18n_noop("Drag + Fling"),
 };
 #endif
 
@@ -719,13 +719,13 @@ static void prv_display_draw_row_cb(SettingsCallbacks *context, GContext *ctx,
       break;
     case SettingsDisplayTouchScroll:
       /// How far a swipe drives the list: a button step, a drag, or a drag that keeps coasting
-      title = i18n_noop("Scrolling");
+      title = pbl_i18n_noop("Scrolling");
       subtitle = s_touch_scroll_mode_labels[touch_scroll_mode_get()];
       break;
     case SettingsDisplayTouchAppScale:
       /// Whether taps are mapped into the screen size store apps were built for
-      title = i18n_noop("App Touch Fit");
-      subtitle = touch_app_scale_is_enabled() ? i18n_noop("On") : i18n_noop("Off");
+      title = pbl_i18n_noop("App Touch Fit");
+      subtitle = touch_app_scale_is_enabled() ? pbl_i18n_noop("On") : pbl_i18n_noop("Off");
       break;
 #endif
 #ifdef CONFIG_ORIENTATION_MANAGER

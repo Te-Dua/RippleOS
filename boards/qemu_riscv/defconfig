@@ -28,8 +28,6 @@ CONFIG_TEMPERATURE=y
 CONFIG_TEMPERATURE_QEMU=y
 
 
-# Disable PULSE logging — causes deadlock when PULSE task not running
-# CONFIG_PULSE_EVERYWHERE is not set
 
 # RTC, UART, display and flash are the virt machine drivers, picked by SOC_RISCV.
 CONFIG_BACKLIGHT_QEMU=y

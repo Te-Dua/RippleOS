@@ -3,7 +3,7 @@
 
 #include <pbl/drivers/flash.h>
 
-#include <flash_region/flash_region.h>
+#include <pbl/board/partitions.h>
 #include <mfg/mfg_info.h>
 
 #define CURRENT_DATA_VERSION 0
@@ -17,12 +17,12 @@ typedef struct {
 } MfgData;
 
 static void prv_update_struct(const MfgData *data) {
-  pbl_flash_erase(FLASH, FLASH_REGION_MFG_INFO_BEGIN, SUBSECTOR_SIZE_BYTES);
-  pbl_flash_write(FLASH, FLASH_REGION_MFG_INFO_BEGIN, (const uint8_t *)data, sizeof(*data));
+  pbl_flash_partition_erase(PART_MFG_INFO, 0, PART_MFG_INFO_SIZE);
+  pbl_flash_partition_write(PART_MFG_INFO, 0, (const uint8_t *)data, sizeof(*data));
 }
 
 // No stored mfg info to read: the watch is flashed as a single image and
-// cannot write flash, so FLASH_REGION_MFG_INFO_BEGIN holds firmware bytes.
+// cannot write flash, so the MFG_INFO partition holds firmware bytes.
 // Their first word is zero, which matches CURRENT_DATA_VERSION, so reading
 // them would look valid and report colour 0 (WATCH_INFO_COLOR_UNKNOWN). The
 // compile-time values are always used instead.

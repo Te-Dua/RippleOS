@@ -1,9 +1,0 @@
-# SPDX-FileCopyrightText: 2026 Core Devices LLC
-# SPDX-License-Identifier: Apache-2.0
-
-config AUDIO_I2S_ESP32C6
-    bool
-    help
-      I2S0, GDMA rings and the ES8311 / ES7210 codecs of the Waveshare
-      ESP32-C6 AMOLED board. Selected by the speaker and microphone drivers.
-

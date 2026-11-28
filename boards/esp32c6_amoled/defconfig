@@ -41,14 +41,10 @@ CONFIG_I2C=y
 
 # ES8311 speaker DAC and ES7210 microphone ADC on I2S0.
 CONFIG_SPEAKER=y
-CONFIG_SPEAKER_ESP32C6=y
 CONFIG_MIC=y
-CONFIG_MIC_ESP32C6=y
 
 CONFIG_TOUCH=y
 
-# No PULSE host on bare-metal ESP32-C6
-# CONFIG_PULSE_EVERYWHERE is not set
 
 
 # Store apps are emery (200x228) or older, on a 205x251 panel, so offer the
@@ -74,10 +70,6 @@ CONFIG_TOUCH_NAV_PAN_UPDATE_MS=0
 # TOUCH_APP_COORD_WIDTH follows the advertised platform and is set in
 # Kconfig.defconfig, since the two have to agree.
 
-# The C3 cut this from 192 after hardware showed the pool peaking at 28 slots.
-# The same measurement has not been made here, so leave it at the C3's proven
-# value rather than at either extreme.
-CONFIG_TASK_TIMER_POOL_SIZE=64
 
 # Bluetooth. The controller is esp-radio's, over the libble_app.a blob in
 # third_party/esp_bt/lib/esp32c6; the NimBLE host sits on top of it. As on the

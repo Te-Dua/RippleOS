@@ -32,6 +32,14 @@ rsource "Kconfig.dmic"
 rsource "Kconfig.da7212"
 rsource "Kconfig.wm8994"
 
+config AUDIO_ESP32C6
+    bool "ESP32-C6 I2S with ES8311 / ES7210"
+    default y if SPEAKER || MIC
+    depends on SOC_ESP32C6 && I2C
+    help
+      I2S0, GDMA rings and the ES8311 / ES7210 codecs of the Waveshare
+      ESP32-C6 AMOLED board, as the SPEAKER and MIC devices.
+
 config AUDIO_SHELL
     bool "Shell commands"
     default DRIVER_SHELL

@@ -1,12 +1,10 @@
 /* SPDX-FileCopyrightText: 2026 Core Devices LLC */
 /* SPDX-License-Identifier: Apache-2.0 */
 
-#include "board/board.h"
+#include <pbl/board.h>
 #include "console/dbgserial.h"
-#include "pbl/services/regular_timer.h"
+#include <pbl/kernel/work.h>
 
-#include <pbl/drivers/speaker/qemu/audio.h>
-#include <pbl/drivers/mic/qemu/mic_definitions.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/drivers/ambient/posix.h>
 #include <pbl/drivers/uart/esp32_usj.h>
@@ -72,22 +70,6 @@ const BoardConfigButton BOARD_CONFIG_BUTTON = {
   .timer_irqn = TIMER0_IRQn,
 };
 
-// Audio device (stub — no audio hardware on ESP32-2424S012)
-static struct AudioState s_audio_state;
-static struct AudioDevice AUDIO_DEVICE = {
-  .state = &s_audio_state,
-  .base_addr = 0,
-  .irqn = AUDIO_IRQn,
-};
-AudioDevice *const AUDIO = (AudioDevice *)&AUDIO_DEVICE;
-
-// Microphone (stub)
-static MicDeviceState s_mic_state;
-static MicDevice MIC_DEVICE = {
-  .state = &s_mic_state,
-  .channels = 1,
-};
-MicDevice *const MIC = &MIC_DEVICE;
 
 // ── I2C bus (I2C_EXT0 → CST816D touch controller) ─────────────────
 
@@ -151,6 +133,14 @@ void board_init(void) {
  * are running, called from launcher_main_loop(). It lived inline in the shared
  * kernel event loop, where 138 lines of SYSTIMER, PLL register writes and radio
  * start-up sat behind #if defined(CONFIG_SOC_ESP32C3). */
+static void prv_console_flush_work(struct pbl_work *work);
+static PBL_DELAYED_WORK_DEFINE(s_console_flush, prv_console_flush_work);
+
+static void prv_console_flush_work(struct pbl_work *work) {
+  prv_console_flush_cb(nullptr);
+  pbl_delayed_work_schedule_next(&s_console_flush, pbl_ms_to_ticks(1000));
+}
+
 void board_launcher_post_init(void) {
   /* All init complete — safe to enable SYSTIMER tick now.
    * system_task, new_timer_service, and app tasks are ready to be scheduled.
@@ -231,11 +221,7 @@ void board_launcher_post_init(void) {
    * idle watch buffers its log indefinitely and a capture sees nothing until something noisy
    * happens. Flush on a slow timer: one register write a second, and the console stops needing a
    * board reset to cough up what it has. */
-  {
-    static RegularTimerInfo s_console_flush_timer;
-    s_console_flush_timer = (RegularTimerInfo){ .cb = prv_console_flush_cb };
-    regular_timer_add_seconds_callback(&s_console_flush_timer);
-  }
+  pbl_delayed_work_schedule(&pbl_sys_workq, &s_console_flush, PBL_MSEC(1000));
 
 #ifdef CONFIG_TOUCH
   extern void cst816_set_tick_running(void);

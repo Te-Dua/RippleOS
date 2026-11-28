@@ -10,19 +10,19 @@
  * 16 kHz, 16-bit, standard (Philips) framing, MCLK = 256 * fs.
  *
  * Transmit and receive run as two rings of AUDIO_I2S_BLOCK_FRAMES stereo
- * frames. Rather than take a GDMA interrupt, a 5 ms timer services every
+ * frames. Rather than take a GDMA interrupt, a 5 ms work item services every
  * block whose descriptor the DMA has handed back. That is slower to react
  * than an interrupt but needs no interrupt plumbing, and the rings are deep
  * enough to ride out the jitter.
  */
 
 #include "esp32c6_sleep.h"
-#include <pbl/drivers/audio_i2s/esp32c6_i2s.h>
+#include <pbl/drivers/audio/esp32c6_i2s.h>
 
-#include "board/board.h"
+#include <pbl/board.h>
 #include <pbl/kernel/delay.h>
 #include "pbl/kernel/mutex.h"
-#include "pbl/services/new_timer/new_timer.h"
+#include <pbl/kernel/work.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/logging/logging.h>
 #include <pbl/kernel/assert.h>
@@ -32,7 +32,7 @@
 
 #include <string.h>
 
-PBL_LOG_MODULE_DEFINE(audio_i2s, CONFIG_DRIVER_SPEAKER_LOG_LEVEL);
+PBL_LOG_MODULE_DEFINE(audio_i2s, CONFIG_DRIVER_AUDIO_LOG_LEVEL);
 
 /* ── Board wiring ─────────────────────────────────────────────────── */
 
@@ -158,7 +158,6 @@ static GdmaDesc s_tx_desc[RING_BLOCKS] __attribute__((aligned(4)));
 static GdmaDesc s_rx_desc[RING_BLOCKS] __attribute__((aligned(4)));
 
 static PBL_MUTEX_DEFINE(s_lock);
-static TimerID s_timer = TIMER_INVALID_ID;
 static unsigned s_dirs;
 static bool s_running;
 static unsigned s_tx_done;
@@ -597,10 +596,14 @@ static void prv_service(void) {
   }
 }
 
-static void prv_timer_cb(void *data) {
+static void prv_poll_work(struct pbl_work *work);
+static PBL_DELAYED_WORK_DEFINE(s_poll, prv_poll_work);
+
+static void prv_poll_work(struct pbl_work *work) {
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
   if (s_running) {
     prv_service();
+    pbl_delayed_work_schedule_next(&s_poll, pbl_ms_to_ticks(POLL_MS));
   }
   pbl_mutex_unlock(&s_lock);
 }
@@ -626,10 +629,6 @@ static bool prv_bring_up(void) {
   const bool adc = prv_es7210_open();
   PBL_LOG_INFO("codecs: ES8311 %s, ES7210 %s", dac ? "ok" : "no answer", adc ? "ok" : "no answer");
 
-  if (s_timer == TIMER_INVALID_ID) {
-    s_timer = new_timer_create();
-    PBL_ASSERTN(s_timer != TIMER_INVALID_ID);
-  }
   s_running = true;
   return dac || adc;
 }
@@ -671,7 +670,7 @@ bool audio_i2s_start(AudioI2SDir dir, void *hook, void *context) {
   }
 
   if (s_dirs == (unsigned)dir) {
-    new_timer_start(s_timer, POLL_MS, prv_timer_cb, NULL, TIMER_START_FLAG_REPEATING);
+    pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_poll, PBL_MSEC(POLL_MS));
   }
   pbl_mutex_unlock(&s_lock);
   return ok;
@@ -690,7 +689,7 @@ void audio_i2s_stop(AudioI2SDir dir) {
     }
     s_dirs &= ~(unsigned)dir;
     if (s_dirs == 0) {
-      new_timer_stop(s_timer);
+      pbl_delayed_work_cancel(&s_poll);
       prv_tear_down();
     }
   }

@@ -25,7 +25,6 @@
 #include <pbl/kernel/sched.h>
 #include <pbl/kernel/thread.h>
 
-#include "flash_region/flash_region.h"
 
 
 #include <string.h>
@@ -68,9 +67,11 @@ typedef int (*RomSpiflashConfigParam)(uint32_t device_id, uint32_t chip_size, ui
 
 #define IRAM_TEXT __attribute__((section(".iram.text"), noinline))
 
-/* Physical offset of a mapped flash address. */
+/* The flash is XIP-mapped here; the device's addresses are offsets into it. */
+#define FLASH_XIP_BASE 0x42000000u
+
 static uint32_t prv_offset(uint32_t addr) {
-  return addr - FLASH_REGION_BASE_ADDRESS;
+  return addr;
 }
 
 /* Runs with the cache suspended, so everything it touches must be in RAM or
@@ -113,7 +114,7 @@ static int prv_init(const struct pbl_flash *flash) {
 
 static int prv_read(const struct pbl_flash *flash, uint32_t addr, void *buf, size_t len) {
   /* Flash is XIP-mapped — direct pointer dereference */
-  memcpy(buf, (const void *)(uintptr_t)addr, len);
+  memcpy(buf, (const void *)(uintptr_t)(FLASH_XIP_BASE + addr), len);
   return 0;
 }
 
@@ -203,6 +204,6 @@ static const struct pbl_flash_geometry s_geometry = {
 
 PBL_FLASH_STATE_DEFINE(pbl_flash_esp32c3);
 const struct pbl_flash pbl_flash_esp32c3 =
-    PBL_FLASH_INIT(pbl_flash_esp32c3, "flash", nullptr, nullptr, &s_ops, FLASH_REGION_BASE_ADDRESS,
+    PBL_FLASH_INIT(pbl_flash_esp32c3, "flash", nullptr, nullptr, &s_ops,
                    &s_geometry, nullptr, nullptr);
 PBL_DEVICE_REGISTER(pbl_flash_esp32c3, &pbl_flash_esp32c3.dev);

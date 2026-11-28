@@ -15,7 +15,7 @@
 #include <syscall/syscall.h>
 #include <applib/graphics/framebuffer.h>
 #include <pbl/services/touch/touch.h>
-#include <board/display.h>
+#include <applib/platform.h>
 #include <pbl/logging/logging.h>
 
 //! @return the per-task touch service state, or NULL if the current task is
@@ -60,15 +60,15 @@ static void prv_handle_touch_event(PebbleEvent *e, void *context) {
      *
      * Navigation gestures and apps that never subscribe to touch do not come through here. */
     const GSize app_size = framebuffer_get_size(app_state_get_framebuffer());
-    if ((app_size.w != DISP_COLS) || (app_size.h != DISP_ROWS)) {
+    if ((app_size.w != PBL_DISPLAY_WIDTH) || (app_size.h != PBL_DISPLAY_HEIGHT)) {
       switch ((TouchAppCoordMap)sys_touch_app_coord_map()) {
         case TouchAppCoordMap_Scale:
-          event.x = (int16_t)(((int32_t)event.x * app_size.w) / DISP_COLS);
-          event.y = (int16_t)(((int32_t)event.y * app_size.h) / DISP_ROWS);
+          event.x = (int16_t)(((int32_t)event.x * app_size.w) / PBL_DISPLAY_WIDTH);
+          event.y = (int16_t)(((int32_t)event.y * app_size.h) / PBL_DISPLAY_HEIGHT);
           break;
         case TouchAppCoordMap_Center:
-          event.x = (int16_t)(event.x + (app_size.w - DISP_COLS) / 2);
-          event.y = (int16_t)(event.y + (app_size.h - DISP_ROWS) / 2);
+          event.x = (int16_t)(event.x + (app_size.w - PBL_DISPLAY_WIDTH) / 2);
+          event.y = (int16_t)(event.y + (app_size.h - PBL_DISPLAY_HEIGHT) / 2);
           break;
         case TouchAppCoordMap_None:
           break;

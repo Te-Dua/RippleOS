@@ -217,7 +217,8 @@ void ble_transport_ll_init(void) {
   pebble_ble_rs_hci_set_rx_notify(prv_rx_notify);
   ble_transport_register_put_acl_from_ll_cb(prv_acl_put_signal);
 
-  // The kernel no longer allocates thread stacks, so the transport owns it.
+  // The kernel no longer allocates threads or their stacks, so the transport owns them.
+  static struct pbl_thread s_hci_thread;
   PBL_THREAD_STACK_DEFINE(s_hci_stack, 1024);
   struct pbl_thread_attr attr = {
       .name = "NimbleHCI",
@@ -228,7 +229,8 @@ void ble_transport_ll_init(void) {
       .stack_size = sizeof(s_hci_stack),
   };
 
-  PBL_ASSERTN(pebble_task_create(PebbleTask_BTHCI, &attr) != NULL);
+  PBL_ASSERTN(pbl_thread_create(&s_hci_thread, &attr) == 0);
+  pebble_task_register(PebbleTask_BTHCI, &s_hci_thread);
 }
 
 int ble_transport_to_ll_cmd_impl(void *buf) {

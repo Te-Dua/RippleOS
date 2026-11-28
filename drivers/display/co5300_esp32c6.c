@@ -34,7 +34,7 @@
 #include <pbl/drivers/display.h>
 #include <pbl/drivers/display/co5300.h>
 
-#include "board/board.h"
+#include <pbl/board.h>
 #include <pbl/drivers/gpio.h>
 #include <pbl/logging/logging.h>
 #include <pbl/kernel/assert.h>

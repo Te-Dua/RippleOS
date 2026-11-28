@@ -9,13 +9,13 @@
  * docs/hardware.md does.
  */
 
-#include "board/board.h"
+#include <pbl/board.h>
 #include "console/dbgserial.h"
-#include "pbl/services/regular_timer.h"
+#include <pbl/kernel/work.h>
 
 #include <pbl/drivers/uart/esp32_usj.h>
-#include <pbl/drivers/speaker/esp32c6/audio.h>
-#include <pbl/drivers/mic/esp32c6/mic_definitions.h>
+#include <pbl/drivers/audio.h>
+#include <pbl/drivers/audio/esp32c6_i2s.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/drivers/ambient/posix.h>
 #include <pbl/drivers/backlight/co5300.h>
@@ -94,19 +94,20 @@ const BoardConfigButton BOARD_CONFIG_BUTTON = {
 };
 
 /* Audio: an ES8311 DAC and an ES7210 microphone ADC on I2S0, both I2C slaves;
- * the pins and the amplifier enable live in drivers/audio_i2s. */
-static struct AudioState s_audio_state;
-static struct AudioDevice AUDIO_DEVICE = {
-  .state = &s_audio_state,
-};
-AudioDevice *const AUDIO = (AudioDevice *)&AUDIO_DEVICE;
+ * the pins and the amplifier enable live in drivers/audio/esp32c6_i2s.c. */
+PBL_AUDIO_STATE_DEFINE(s_speaker);
+static const struct pbl_audio s_speaker = PBL_AUDIO_INIT(
+    s_speaker, "speaker", PBL_AUDIO_PLAYBACK, &pbl_audio_esp32c6_speaker_ops, nullptr, nullptr);
+PBL_DEVICE_REGISTER(s_speaker, &s_speaker.dev);
 
-static MicDeviceState s_mic_state;
-static MicDevice MIC_DEVICE = {
-  .state = &s_mic_state,
-  .channels = 1,
-};
-MicDevice *const MIC = &MIC_DEVICE;
+const struct pbl_audio *const SPEAKER = &s_speaker;
+
+PBL_AUDIO_STATE_DEFINE(s_mic);
+static const struct pbl_audio s_mic = PBL_AUDIO_INIT(
+    s_mic, "mic", PBL_AUDIO_CAPTURE, &pbl_audio_esp32c6_mic_ops, nullptr, nullptr);
+PBL_DEVICE_REGISTER(s_mic, &s_mic.dev);
+
+const struct pbl_audio *const MIC = &s_mic;
 
 /* ── I2C0 ──────────────────────────────────────────────────────────
  *
@@ -343,6 +344,18 @@ bool esp32c6_light_sleep_allowed(bool *bt) {
 }
 #endif
 
+//! The once-a-second jobs: the console flush, and the VBUS poll light sleep needs.
+static void prv_every_second(struct pbl_work *work);
+static PBL_DELAYED_WORK_DEFINE(s_every_second, prv_every_second);
+
+static void prv_every_second(struct pbl_work *work) {
+  prv_console_flush_cb(nullptr);
+#ifdef CONFIG_ESP32C6_LIGHT_SLEEP
+  prv_vbus_poll_cb(nullptr);
+#endif
+  pbl_delayed_work_schedule_next(&s_every_second, pbl_ms_to_ticks(1000));
+}
+
 void board_launcher_post_init(void) {
 
   prv_cpu_clock_up();
@@ -362,24 +375,11 @@ void board_launcher_post_init(void) {
   /* The USB Serial/JTAG console only pushes to the host once its 64-byte FIFO
    * fills, so an idle watch buffers its log indefinitely and a capture sees
    * nothing. One register write a second fixes that. */
-  {
-    static RegularTimerInfo s_console_flush_timer;
-    s_console_flush_timer = (RegularTimerInfo){ .cb = prv_console_flush_cb };
-    regular_timer_add_seconds_callback(&s_console_flush_timer);
-  }
-#ifdef CONFIG_ESP32C6_LIGHT_SLEEP
-  {
-    static RegularTimerInfo s_vbus_timer;
-    s_vbus_timer = (RegularTimerInfo){ .cb = prv_vbus_poll_cb };
-    regular_timer_add_seconds_callback(&s_vbus_timer);
-  }
-#endif
+  pbl_delayed_work_schedule(&pbl_sys_workq, &s_every_second, PBL_MSEC(1000));
 
 #ifdef CONFIG_TOUCH
   extern void ft3168_set_tick_running(void);
   ft3168_set_tick_running();
-  extern void ft3168_post_tick_init(void);
-  ft3168_post_tick_init();
 #endif
 
   /*

@@ -28,7 +28,7 @@
 #include <pbl/drivers/backlight.h>
 #include <pbl/drivers/backlight/esp32c3.h>
 
-#include "board/board.h"
+#include <pbl/board.h>
 
 #include <stdbool.h>
 #include <stdint.h>

@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include "display.h"
+#include <applib/platform.h>
 
 #include <stdint.h>
 
@@ -161,4 +161,3 @@ void board_init(void);
 
 #include <pbl/drivers/gpio/esp32.h>
 
-#include "board_definitions.h"

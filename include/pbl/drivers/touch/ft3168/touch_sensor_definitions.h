@@ -2,7 +2,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #pragma once
 
-#include "board/board.h"
+#include <pbl/board.h>
 
 /*
  * Same shape as the CST816's definition, minus i2c_boot: that port exists so

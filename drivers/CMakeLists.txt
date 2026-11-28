@@ -4,7 +4,6 @@
 add_subdirectory(base)
 pbl_add_subdirectory_ifdef(CONFIG_ADC adc)
 pbl_add_subdirectory_ifdef(CONFIG_ALS als)
-pbl_add_subdirectory_ifdef(CONFIG_AUDIO_I2S_ESP32C6 audio_i2s)
 pbl_add_subdirectory_ifdef(CONFIG_AUDIO audio)
 pbl_add_subdirectory_ifdef(CONFIG_TEMP temp)
 pbl_add_subdirectory_ifdef(CONFIG_BATTERY_SIMPLE battery)

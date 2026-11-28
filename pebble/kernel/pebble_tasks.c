@@ -182,10 +182,10 @@ void pebble_task_log_stack_free(void) {
   // Bytes of each kernel stack never touched. Callers must not ask about a dying task.
   char line[128];
   dbgserial_putstr_fmt(line, sizeof(line),
-                       "[stack] main %u bg %u timers %u", (unsigned)prv_task_get_stack_free(
+                       "[stack] main %u workq %u workq_high %u", (unsigned)prv_task_get_stack_free(
                            PebbleTask_KernelMain),
-                       (unsigned)prv_task_get_stack_free(PebbleTask_KernelBackground),
-                       (unsigned)prv_task_get_stack_free(PebbleTask_NewTimers));
+                       (unsigned)prv_task_get_stack_free(PebbleTask_SysWorkq),
+                       (unsigned)prv_task_get_stack_free(PebbleTask_SysWorkqHigh));
 }
 
 void pebble_task_suspend(PebbleTask task) {

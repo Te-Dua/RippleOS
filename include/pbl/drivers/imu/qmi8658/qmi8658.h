@@ -7,7 +7,7 @@
 
 #include <pbl/drivers/accel.h>
 #include <pbl/drivers/i2c.h>
-#include <pbl/services/new_timer/new_timer.h>
+#include <pbl/kernel/work.h>
 
 /**
  * @defgroup drivers_imu_qmi8658 QMI8658
@@ -33,7 +33,8 @@ typedef struct QMI8658State {
   /** Samples per batch requested by the subscribers, 0 when not streaming. */
   uint16_t num_samples;
   /** Timer collecting the FIFO. */
-  TimerID poll_timer;
+  struct pbl_delayed_work poll_work;
+  pbl_tick_t poll_period;
   /** FIFO read buffer. */
   uint8_t raw_sample_buf[QMI8658_FIFO_SAMPLES * QMI8658_SAMPLE_SIZE_BYTES];
   /** Batches delivered, for debugging. */

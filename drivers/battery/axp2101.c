@@ -57,7 +57,7 @@
 
 #include <pbl/drivers/battery/axp2101.h>
 
-#include "board/board.h"
+#include <pbl/board.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/logging/logging.h>
 #include <pbl/kernel/assert.h>

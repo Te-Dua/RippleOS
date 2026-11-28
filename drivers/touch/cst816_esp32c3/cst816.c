@@ -6,7 +6,7 @@
 
 #include <pbl/kernel/time.h>
 #include "pbl/kernel/sched.h"
-#include "board/board.h"
+#include <pbl/board.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/drivers/gpio.h>
 #include <pbl/drivers/i2c.h>
@@ -17,11 +17,9 @@
 #include "kernel/events.h"
 #include <pbl/kernel/delay.h>
 #include "pbl/kernel/types.h"
-#include "pbl/services/analytics/analytics.h"
-#include "pbl/services/regular_timer.h"
-#include "pbl/services/new_timer/new_timer.h"
+#include <pbl/analytics/analytics.h>
+#include <pbl/kernel/work.h>
 #include "pbl/services/touch/touch.h"
-#include "pbl/services/system_task.h"
 #include <pbl/logging/logging.h>
 #include "pbl/util/math.h"
 #include "process_management/arm_thumb_interp.h"
@@ -110,7 +108,6 @@ static bool s_contact_active = false;
 static GPoint s_contact_start;
 static GPoint s_contact_last;
 static uint64_t s_contact_start_ticks;
-static TimerID s_contact_timer = TIMER_INVALID_ID;
 
 #endif
 static bool s_tick_running = false;
@@ -119,7 +116,6 @@ static bool s_reset_scheduled = false;
 static bool s_activity_since_check = false;
 static uint64_t s_last_irq_ticks = 0;
 static PBL_MUTEX_DEFINE(s_i2c_lock);
-static TimerID s_rearm_timer = TIMER_INVALID_ID;
 
 void cst816_set_tick_running(void) { s_tick_running = true; }
 
@@ -128,8 +124,6 @@ void cst816_post_tick_init(void) {
    * unlike the boot diagnostics. Says nothing unless a guest app was running when the watch last
    * stopped responding. */
   arm_interp_report_last_crumb();
-  s_rearm_timer = new_timer_create();
-  s_contact_timer = new_timer_create();
 }
 
 static void prv_exti_cb(void);
@@ -137,16 +131,23 @@ static void cst816_hw_reset(void);
 static void prv_watchdog_cb(void *data);
 static void prv_process_pending_messages(void *context);
 
-/* NewTimer callback — re-arms the EXTI after the deferred delay. */
-static void prv_rearm_cb(void *unused) {
+/* Re-arms the EXTI after the deferred delay. */
+static void prv_rearm_work(struct pbl_work *work) {
   if (s_enabled) {
     exti_enable(CST816->int_exti);
   }
 }
 
-static RegularTimerInfo s_watchdog_timer = {
-  .cb = prv_watchdog_cb,
-};
+static PBL_DELAYED_WORK_DEFINE(s_rearm, prv_rearm_work);
+
+static void prv_watchdog_work(struct pbl_work *work);
+static PBL_DELAYED_WORK_DEFINE(s_watchdog, prv_watchdog_work);
+
+static void prv_watchdog_work(struct pbl_work *work) {
+  pbl_delayed_work_schedule_next(&s_watchdog, pbl_ms_to_ticks(CST816_WATCHDOG_PERIOD_MIN * 60000U));
+  prv_watchdog_cb(nullptr);
+}
+
 
 static bool prv_read_data(uint8_t register_address, uint8_t *result, uint16_t size) {
   pbl_mutex_lock(&s_i2c_lock, PBL_FOREVER);
@@ -193,7 +194,7 @@ static int prv_init(const struct pbl_touch *touch) {
   uint8_t fw_version;
   bool rv;
 
-  /* s_rearm_timer created post-tick in cst816_post_tick_init() */
+  /* s_rearm is a static delayed work item */
 
   gpio_output_init(&CST816->reset, GPIO_OType_PP);
 
@@ -271,9 +272,11 @@ static void prv_contact_timeout_worker(void *unused) {
   prv_close_contact();
 }
 
-static void prv_contact_timeout_cb(void *unused) {
-  system_task_add_callback(prv_contact_timeout_worker, NULL);
+static void prv_contact_timeout_work(struct pbl_work *work) {
+  pbl_sys_work_call(prv_contact_timeout_worker, NULL);
 }
+
+static PBL_DELAYED_WORK_DEFINE(s_contact_timeout, prv_contact_timeout_work);
 
 static void prv_process_pending_messages(void* context) {
   bool rv;
@@ -386,14 +389,11 @@ static void prv_process_pending_messages(void* context) {
     s_finger_down = true;
     touch_handle_update(TouchState_FingerDown, point.x, point.y);
     /* Restart the silence timer: whichever report is the last one we see, the contact still ends. */
-    if (s_contact_timer != TIMER_INVALID_ID) {
-      new_timer_start(s_contact_timer, CST816_CONTACT_TIMEOUT_MS, prv_contact_timeout_cb, NULL, 0);
-    }
+    pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_contact_timeout,
+                                PBL_MSEC(CST816_CONTACT_TIMEOUT_MS));
   } else {
     s_finger_down = false;
-    if (s_contact_timer != TIMER_INVALID_ID) {
-      new_timer_stop(s_contact_timer);
-    }
+    pbl_delayed_work_cancel(&s_contact_timeout);
     touch_handle_update(TouchState_FingerUp, point.x, point.y);
   }
 
@@ -402,11 +402,7 @@ static void prv_process_pending_messages(void* context) {
    * is restored in exti_enable. Immediate re-arm catches that edge and spins
    * the ISR/callback loop, starving the render pump. A 20ms deferral lets the
    * pulse settle before re-arming. */
-  if (s_rearm_timer != TIMER_INVALID_ID) {
-    new_timer_start(s_rearm_timer, CST816_REARM_DELAY_MS, prv_rearm_cb, NULL, 0);
-  } else {
-    exti_enable(CST816->int_exti);
-  }
+  pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_rearm, PBL_MSEC(CST816_REARM_DELAY_MS));
 
   /* Clear flag here — AFTER re-arm — so any ISR entries during the I2C read
    * above are blocked by the flag and do not schedule spurious callbacks. */
@@ -420,7 +416,7 @@ static void prv_exti_cb(void) {
     return;
   }
 
-  system_task_add_callback_from_isr(prv_process_pending_messages, nullptr);
+  pbl_sys_work_call_from_isr(prv_process_pending_messages, nullptr);
   s_callback_scheduled = true;
 }
 
@@ -465,7 +461,7 @@ static void prv_watchdog_cb(void *data) {
   }
 
   s_reset_scheduled = true;
-  system_task_add_callback(prv_idle_reset_worker, NULL);
+  pbl_sys_work_call(prv_idle_reset_worker, NULL);
 }
 
 static void prv_set_enabled(bool enabled) {
@@ -500,14 +496,13 @@ static void prv_set_enabled(bool enabled) {
     exti_enable(CST816->int_exti);
     s_enabled = true;
     s_activity_since_check = true;
-    if (!regular_timer_is_scheduled(&s_watchdog_timer)) {
-      regular_timer_add_multiminute_callback(&s_watchdog_timer, CST816_WATCHDOG_PERIOD_MIN);
+    if (!pbl_delayed_work_is_pending(&s_watchdog)) {
+      pbl_delayed_work_schedule(&pbl_sys_workq_high, &s_watchdog,
+                                PBL_MSEC(CST816_WATCHDOG_PERIOD_MIN * 60000U));
     }
   } else {
     s_enabled = false;
-    if (regular_timer_is_scheduled(&s_watchdog_timer)) {
-      regular_timer_remove_callback(&s_watchdog_timer);
-    }
+    pbl_delayed_work_cancel(&s_watchdog);
     uint8_t data = CST816_POWER_MODE_SLEEP;
     prv_write_data(CST816_POWER_MODE_REG, &data, 1);
     exti_disable(CST816->int_exti);

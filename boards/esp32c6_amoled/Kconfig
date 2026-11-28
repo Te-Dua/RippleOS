@@ -4,6 +4,7 @@
 config BOARD_ESP32C6_AMOLED
     bool
     default y
+    select BOARD_PARTITIONS_ESP32C6
 
 # Which Pebble this watch tells the phone it is, and so which slice of a store
 # app the companion sends.

@@ -7,7 +7,6 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "kernel/util/idle.h"
 #include "pbl/drivers/mcu_reboot_reason.h"
 #include "pbl/kernel/idle.h"
 #include <pbl/util/size.h>
@@ -56,7 +55,7 @@ const struct pbl_idle_state pbl_soc_idle_states[] = {
 const size_t pbl_soc_num_idle_states = ARRAY_LENGTH(pbl_soc_idle_states);
 
 int pbl_soc_idle_state_limit(void) {
-  return idle_is_allowed() ? 0 : -1;
+  return 0;
 }
 
 // ---- stubs this SoC has no hardware for ------------------------------------

@@ -8,7 +8,7 @@
 
 #include <pbl/drivers/i2c.h>
 
-#include <board/board.h>
+#include <pbl/board.h>
 
 //! CST816 wiring on the ESP32-C3 board. The pins are driven directly by the
 //! ESP32 GPIO driver rather than through the GPIO device model.

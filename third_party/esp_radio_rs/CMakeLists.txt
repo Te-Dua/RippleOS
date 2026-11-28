@@ -48,4 +48,4 @@ pbl_library_import(pebble_ble_rs ${archive_dir})
 pbl_include_directories(../esp_bt/include ../esp_bt/include/shim)
 
 pbl_library_named(esp_radio_rs)
-pbl_library_sources(glue.c freertos_compat.c ../esp_bt/src/phy_glue.c)
+pbl_library_sources(glue.c freertos_compat.c timer_compat.c ../esp_bt/src/phy_glue.c)

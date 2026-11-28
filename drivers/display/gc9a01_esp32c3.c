@@ -14,6 +14,7 @@
  */
 
 #include <pbl/drivers/display.h>
+#include <pbl/drivers/panel/gc9a01_esp32c3.h>
 #include <pbl/drivers/display/gc9a01_esp32c3.h>
 #include "kernel/fault_handling.h"
 #include <errno.h>
@@ -634,5 +635,6 @@ static const struct pbl_display_ops s_ops = {
 PBL_DISPLAY_STATE_DEFINE(pbl_display_gc9a01);
 const struct pbl_display pbl_display_gc9a01 =
     PBL_DISPLAY_INIT(pbl_display_gc9a01, "display", &s_ops, nullptr, 240, 240,
-                     PBL_DISPLAY_FORMAT_ARGB2222, false);
+                     PBL_DISPLAY_FORMAT_ARGB2222, false,
+                     .round_mask = pbl_panel_gc9a01_esp32c3_round_mask);
 PBL_DEVICE_REGISTER(pbl_display_gc9a01, &pbl_display_gc9a01.dev);

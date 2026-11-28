@@ -21,7 +21,7 @@
 #include <pbl/input/input.h>
 #include <pbl/kernel/timer.h>
 
-#include "board/board.h"
+#include <pbl/board.h>
 #include <pbl/drivers/gpio.h>
 
 #define POLL_MS 20
