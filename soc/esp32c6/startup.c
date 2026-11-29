@@ -22,6 +22,8 @@
 #include <stdint.h>
 
 #include <pbl/drivers/timer.h>
+#include <pbl/kernel/time.h>
+#include <pbl_arch_cycle.h>
 #include <string.h>
 
 #include <pbl/kernel/compiler.h>
@@ -375,6 +377,9 @@ void kernel_init(int (*entry)(void));
 
 // The reset path sets up the clocks, flash, BSS and vectors before kernel_init().
 void pbl_soc_early_init(void) {
+  // Busy waits count SYSTIMER ticks, at a fixed rate whatever the CPU clock.
+  pbl_cycles_per_sec_set(arch_cycles_per_sec());
+
   extern void board_early_init(void);
   board_early_init();
 }
