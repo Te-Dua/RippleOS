@@ -136,10 +136,19 @@ static void prv_wfi(void) {
 }
 
 #ifdef CONFIG_ESP32C6_LIGHT_SLEEP
-//! Whether the light sleep the limit allowed can keep the BLE controller asleep.
+//! Whether this light sleep can keep the BLE controller asleep.
 static bool s_sleep_bt;
 
 static void prv_light_sleep(void) {
+  // What allows light sleep changes at run time (boot grace, USB, audio, the
+  // radio), so it is checked here, falling back to wfi.
+  bool bt = false;
+  if (s_sleep_inhibit != 0 || !esp32c6_light_sleep_allowed(&bt)) {
+    prv_wfi();
+    return;
+  }
+  s_sleep_bt = bt;
+
   // The PLL stops and the SYSTIMER with it; esp-hal moves the counter on by
   // the time slept, so the kernel catches up from it as usual.
   const uint64_t max_us = esp32c6_systimer_event_in_us();
@@ -176,23 +185,13 @@ const struct pbl_idle_state pbl_soc_idle_states[] = {
                         .enter = prv_light_sleep},
 #endif
 };
-const size_t pbl_soc_num_idle_states = ARRAY_LENGTH(pbl_soc_idle_states);
+const size_t pbl_soc_num_idle_states = PBL_ARRAY_SIZE(pbl_soc_idle_states);
 
-int pbl_soc_idle_state_limit(void) {
-#ifdef CONFIG_ESP32C6_LIGHT_SLEEP
-  bool bt = false;
-  if (s_sleep_inhibit == 0 && esp32c6_light_sleep_allowed(&bt)) {
-    s_sleep_bt = bt;
-    return IDLE_LIGHT_SLEEP;
-  }
-#endif
-  return IDLE_WFI;
-}
 
 // ---- stubs this SoC has no hardware for ------------------------------------
 
 void dump_current_runtime_stats(void) {}
 void mcu_fpu_cleanup(void) {}
 
-McuRebootReason watchdog_clear_reset_flag(void) { return (McuRebootReason){0}; }
+struct pbl_mcu_reboot_reason watchdog_clear_reset_flag(void) { return (struct pbl_mcu_reboot_reason){0}; }
 

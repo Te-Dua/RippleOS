@@ -79,9 +79,9 @@ static uint32_t prv_scan_file(unsigned file, uint32_t *last_seq) {
 }
 
 static void prv_load(void) {
-  uint32_t last_seq[ARRAY_LENGTH(s_file_names)];
-  uint32_t count[ARRAY_LENGTH(s_file_names)];
-  for (unsigned i = 0; i < ARRAY_LENGTH(s_file_names); i++) {
+  uint32_t last_seq[PBL_ARRAY_SIZE(s_file_names)];
+  uint32_t count[PBL_ARRAY_SIZE(s_file_names)];
+  for (unsigned i = 0; i < PBL_ARRAY_SIZE(s_file_names); i++) {
     count[i] = prv_scan_file(i, &last_seq[i]);
   }
   // The current file holds the newest record
@@ -99,7 +99,7 @@ static void prv_write_locked(time_t time, uint8_t event, uint8_t percent, uint16
     prv_load();
   }
   if (s_slot >= HISTORY_RECORDS_PER_FILE) {
-    s_file = (s_file + 1) % ARRAY_LENGTH(s_file_names);
+    s_file = (s_file + 1) % PBL_ARRAY_SIZE(s_file_names);
     (void)pbl_fs_unlink(s_file_names[s_file]);
     s_slot = 0;
   }
@@ -228,7 +228,7 @@ static int prv_cmd_log(const struct pbl_shell *sh, size_t argc, char **argv) {
     prv_load();
   }
   // Oldest first: the other file, then the current one
-  prv_print_file(sh, (s_file + 1) % ARRAY_LENGTH(s_file_names));
+  prv_print_file(sh, (s_file + 1) % PBL_ARRAY_SIZE(s_file_names));
   prv_print_file(sh, s_file);
   for (uint32_t i = 0; i < s_num_pending; i++) {
     pbl_shell_print(sh, "%lus ago %3u%% %4u mV %s (clock not set yet)",
@@ -241,7 +241,7 @@ static int prv_cmd_log(const struct pbl_shell *sh, size_t argc, char **argv) {
 
 static int prv_cmd_logclear(const struct pbl_shell *sh, size_t argc, char **argv) {
   pbl_mutex_lock(&s_lock, PBL_FOREVER);
-  for (unsigned i = 0; i < ARRAY_LENGTH(s_file_names); i++) {
+  for (unsigned i = 0; i < PBL_ARRAY_SIZE(s_file_names); i++) {
     (void)pbl_fs_unlink(s_file_names[i]);
   }
   s_num_pending = 0;

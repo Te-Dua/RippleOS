@@ -233,11 +233,11 @@ static const struct pbl_clockevent_ops s_ce_ops = {
 
 PBL_DEVICE_STATE_DEFINE(s_systimer_cs);
 static const struct pbl_clocksource s_systimer_cs =
-    PBL_CLOCKSOURCE_INIT(s_systimer_cs, "systimer", prv_timer_init, &s_cs_ops, 32);
+    PBL_CLOCKSOURCE_INIT(s_systimer_cs, "systimer", prv_timer_init, nullptr, &s_cs_ops, 32);
 
 PBL_DEVICE_STATE_DEFINE(s_systimer_ce);
 static const struct pbl_clockevent s_systimer_ce =
-    PBL_CLOCKEVENT_INIT(s_systimer_ce, "systimer", prv_timer_init, &s_ce_ops, 16, 1u << 31);
+    PBL_CLOCKEVENT_INIT(s_systimer_ce, "systimer", prv_timer_init, nullptr, &s_ce_ops, 16, 1u << 31);
 
 const struct pbl_clocksource *const pbl_system_clocksource = &s_systimer_cs;
 const struct pbl_clockevent *const pbl_system_clockevent = &s_systimer_ce;

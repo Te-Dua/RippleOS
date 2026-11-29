@@ -26,6 +26,31 @@ rsource "Kconfig.npm1300"
 rsource "Kconfig.sf32lb57"
 rsource "Kconfig.sim"
 
+config CHARGER_AXP2101
+    bool "X-Powers AXP2101 PMU"
+    default y if SOC_ESP32C6
+    depends on I2C
+    help
+      Battery voltage, charge state and USB presence from the AXP2101 over
+      I2C, on the ESP32-C6 AMOLED board.
+
+config CHARGER_ESP32C3
+    bool "ESP32-C3"
+    default y if SOC_ESP32C3
+    help
+      The ESP32-C3 board's charge IC. USB presence is derived from the USB
+      Serial/JTAG frame counter; the board has no battery voltage sense path,
+      so voltage is reported as a fixed nominal value.
+
+config BATTERY_UNMEASURED
+    bool
+    default y if CHARGER_ESP32C3
+    help
+      The board has no cell voltage sense path, so the reported charge level
+      is a model rather than a reading. Suppresses the critical-battery
+      shutdown: an estimate that cannot see a part-charged cell must not be
+      allowed to power the watch down.
+
 module = DRIVER_CHARGER
 module-str = Charger
 source "subsys/logging/Kconfig.template.log_level"

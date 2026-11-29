@@ -16,6 +16,7 @@
 #include <pbl/drivers/uart/esp32_usj.h>
 #include <pbl/drivers/audio.h>
 #include <pbl/drivers/audio/esp32c6_i2s.h>
+#include <pbl/drivers/charger/esp32.h>
 #include <pbl/drivers/exti.h>
 #include <pbl/drivers/backlight/co5300.h>
 #include <pbl/drivers/display/co5300.h>
@@ -92,13 +93,13 @@ const BoardConfigButton BOARD_CONFIG_BUTTON = {
  * the pins and the amplifier enable live in drivers/audio/esp32c6_i2s.c. */
 PBL_AUDIO_DAI_STATE_DEFINE(esp32c6_i2s_tx);
 static const struct pbl_audio_dai esp32c6_i2s_tx = PBL_AUDIO_DAI_INIT(
-    esp32c6_i2s_tx, "i2s-tx", PBL_AUDIO_PLAYBACK, &pbl_audio_esp32c6_speaker_ops, nullptr);
+    esp32c6_i2s_tx, "i2s-tx", nullptr, &pbl_audio_esp32c6_speaker_ops, PBL_AUDIO_PLAYBACK);
 PBL_DEVICE_REGISTER(esp32c6_i2s_tx, &esp32c6_i2s_tx.dev);
 PBL_AUDIO_CARD_DEFINE(esp32c6_speaker, "speaker", &esp32c6_i2s_tx, nullptr, nullptr, 0, 0);
 
 PBL_AUDIO_DAI_STATE_DEFINE(esp32c6_i2s_rx);
 static const struct pbl_audio_dai esp32c6_i2s_rx = PBL_AUDIO_DAI_INIT(
-    esp32c6_i2s_rx, "i2s-rx", PBL_AUDIO_CAPTURE, &pbl_audio_esp32c6_mic_ops, nullptr);
+    esp32c6_i2s_rx, "i2s-rx", nullptr, &pbl_audio_esp32c6_mic_ops, PBL_AUDIO_CAPTURE);
 PBL_DEVICE_REGISTER(esp32c6_i2s_rx, &esp32c6_i2s_rx.dev);
 PBL_AUDIO_CARD_DEFINE(esp32c6_mic, "mic", &esp32c6_i2s_rx, nullptr, nullptr, 0, 0);
 
@@ -177,8 +178,15 @@ static int prv_panel_rails_init(const struct pbl_device *dev) {
 
 PBL_DEVICE_STATE_DEFINE(esp32c6_panel_rails);
 const struct pbl_device esp32c6_panel_rails =
-    PBL_DEVICE_INIT(esp32c6_panel_rails, "rails", prv_panel_rails_init, &s_i2c0.bus.dev, nullptr);
+    PBL_DEVICE_INIT(esp32c6_panel_rails, "rails", prv_panel_rails_init, &s_i2c0.bus.dev);
 PBL_DEVICE_REGISTER(esp32c6_panel_rails, &esp32c6_panel_rails);
+
+// Under the rails device, which switches the AXP2101's panel rails on and
+// needs its I2C bus up first.
+PBL_CHARGER_STATE_DEFINE(esp32c6_charger);
+const struct pbl_charger esp32c6_charger =
+    PBL_CHARGER_INIT(esp32c6_charger, "charger", &esp32c6_panel_rails, &pbl_charger_axp2101_ops);
+PBL_DEVICE_REGISTER(esp32c6_charger, &esp32c6_charger.dev);
 
 void board_early_init(void) {
   extern void rv_puts(const char *s);

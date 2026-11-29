@@ -183,7 +183,7 @@ static int16_t prv_axis_raw_mg(IMUCoordinateAxis axis, const uint8_t *raw) {
   return val;
 }
 
-static void prv_raw_to_mg(const uint8_t *raw, AccelDriverSample *sample) {
+static void prv_raw_to_mg(const uint8_t *raw, struct pbl_accel_sample *sample) {
   sample->x = prv_axis_raw_mg(AXIS_X, raw);
   sample->y = prv_axis_raw_mg(AXIS_Y, raw);
   sample->z = prv_axis_raw_mg(AXIS_Z, raw);
@@ -233,7 +233,7 @@ static void prv_collect_fifo(void) {
 
   // The count is in 16-bit words
   const uint32_t bytes = 2U * ((((uint32_t)cnt[1] & QMI8658_FIFO_STATUS_CNT_HI) << 8U) | cnt[0]);
-  const uint16_t samples = (uint16_t)MIN(bytes / QMI8658_SAMPLE_SIZE_BYTES, QMI8658_FIFO_SAMPLES);
+  const uint16_t samples = (uint16_t)PBL_MIN(bytes / QMI8658_SAMPLE_SIZE_BYTES, QMI8658_FIFO_SAMPLES);
   if (cnt[1] & QMI8658_FIFO_STATUS_OVERFLOW) {
     s_dev->state->num_overflows++;
     PBL_LOG_WRN("FIFO overflowed");
@@ -251,7 +251,7 @@ static void prv_collect_fifo(void) {
   bool ok = true;
   for (uint32_t off = 0; ok && off < total; off += QMI8658_FIFO_CHUNK_BYTES) {
     ok = prv_read(QMI8658_FIFO_DATA, &s_dev->state->raw_sample_buf[off],
-                  (uint16_t)MIN(QMI8658_FIFO_CHUNK_BYTES, total - off));
+                  (uint16_t)PBL_MIN(QMI8658_FIFO_CHUNK_BYTES, total - off));
   }
 
   // Writing FIFO_CTRL ends the read and lets the FIFO fill again
@@ -283,8 +283,8 @@ static void prv_update_poll_timer(void) {
     pbl_delayed_work_cancel(&state->poll_work);
     return;
   }
-  const uint32_t batch = MIN(state->num_samples, QMI8658_POLL_MAX_SAMPLES);
-  const uint32_t period_ms = MAX((batch * state->sampling_interval_us) / 1000U, 1U);
+  const uint32_t batch = PBL_MIN(state->num_samples, QMI8658_POLL_MAX_SAMPLES);
+  const uint32_t period_ms = PBL_MAX((batch * state->sampling_interval_us) / 1000U, 1U);
   state->poll_period = pbl_ms_to_ticks(period_ms);
   pbl_delayed_work_reschedule(&pbl_sys_workq_high, &state->poll_work, PBL_MSEC(period_ms));
 }
@@ -332,7 +332,7 @@ static bool prv_configure_fifo(uint16_t num_samples) {
     }
   } else {
     if (!prv_ctrl9(QMI8658_CMD_RST_FIFO) ||
-        !prv_write(QMI8658_FIFO_WTM_TH, (uint8_t)MIN(num_samples, QMI8658_FIFO_SAMPLES)) ||
+        !prv_write(QMI8658_FIFO_WTM_TH, (uint8_t)PBL_MIN(num_samples, QMI8658_FIFO_SAMPLES)) ||
         !prv_write(QMI8658_FIFO_CTRL, QMI8658_FIFO_CTRL_STREAM_128)) {
       return false;
     }
@@ -347,7 +347,7 @@ static bool prv_configure_fifo(uint16_t num_samples) {
 static int prv_init(const struct pbl_accel *accel) {
   uint8_t val = 0U;
 
-  s_dev = container_of(accel, const struct pbl_qmi8658, accel);
+  s_dev = PBL_CONTAINER_OF(accel, const struct pbl_qmi8658, accel);
 
   if (!prv_read(QMI8658_WHO_AM_I, &val, 1)) {
     PBL_LOG_ERR("Could not read WHO_AM_I register");
@@ -412,7 +412,7 @@ static uint32_t prv_get_max_num_samples(const struct pbl_accel *accel) {
 }
 
 static int prv_set_num_samples(const struct pbl_accel *accel, uint32_t num_samples) {
-  num_samples = MIN(num_samples, QMI8658_POLL_MAX_SAMPLES);
+  num_samples = PBL_MIN(num_samples, QMI8658_POLL_MAX_SAMPLES);
 
   // Salvage what is queued before the FIFO is reset
   if (s_dev->state->num_samples > 0U) {
@@ -438,7 +438,7 @@ static bool prv_data_ready(bool *read_ok) {
   return !*read_ok || (status & QMI8658_STATUS0_ADA) != 0U;
 }
 
-static int prv_peek(const struct pbl_accel *accel, AccelDriverSample *data) {
+static int prv_peek(const struct pbl_accel *accel, struct pbl_accel_sample *data) {
   uint8_t raw[QMI8658_SAMPLE_SIZE_BYTES];
   const bool sampling = s_dev->state->sampling_interval_us != 0U;
   int err = 0;

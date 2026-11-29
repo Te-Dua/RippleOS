@@ -88,17 +88,17 @@ static void prv_build_begin(void) {
 //! A step that runs the motor strikes, unless it continues the step before at
 //! the same strength: then that strike rings longer instead.
 static void prv_build_step(uint32_t duration_ms, int strength) {
-  const uint8_t s = (uint8_t)MIN(abs(strength), 100);
+  const uint8_t s = (uint8_t)PBL_MIN(abs(strength), 100);
   if (duration_ms == 0 || s_build_ms >= CHIME_MAX_MS) {
     return;
   }
   if (s > 0 && s == s_build_prev && s_num_strikes > 0) {
     ChimeStrike *last = &s_strikes[s_num_strikes - 1];
-    last->on_ms = (uint16_t)MIN(last->on_ms + duration_ms, UINT16_MAX);
+    last->on_ms = (uint16_t)PBL_MIN(last->on_ms + duration_ms, UINT16_MAX);
   } else if (s > 0 && s_num_strikes < CHIME_MAX_STRIKES) {
     s_strikes[s_num_strikes++] = (ChimeStrike){
         .start = s_build_ms * CHIME_RATE / 1000,
-        .on_ms = (uint16_t)MIN(duration_ms, UINT16_MAX),
+        .on_ms = (uint16_t)PBL_MIN(duration_ms, UINT16_MAX),
         .strength = s,
     };
   }
@@ -109,7 +109,7 @@ static void prv_build_step(uint32_t duration_ms, int strength) {
 // ---- synthesis ----------------------------------------------------------------
 
 static float prv_tau_s(const ChimeStrike *strike) {
-  return CLIP(strike->on_ms * 0.5f, 40.0f, 200.0f) / 1000.0f;
+  return PBL_CLAMP(strike->on_ms * 0.5f, 40.0f, 200.0f) / 1000.0f;
 }
 
 static void prv_partial_init(ChimePartial *p, float freq, float amp, float tau_s) {
@@ -133,7 +133,7 @@ static void prv_strike(uint32_t index) {
   const ChimeStrike *strike = &s_strikes[index];
   const float tau = prv_tau_s(strike);
   const float freq =
-      s_scale_hz[(strike->strength * (ARRAY_LENGTH(s_scale_hz) - 1) + 50) / 100];
+      s_scale_hz[(strike->strength * (PBL_ARRAY_SIZE(s_scale_hz) - 1) + 50) / 100];
   const float amp = 0.4f + 0.6f * strike->strength / 100.0f;
   ChimeVoice *v = &s_voices[index % CHIME_VOICES];
   prv_partial_init(&v->fundamental, freq, amp, tau);
@@ -167,7 +167,7 @@ static int16_t prv_next_sample(void) {
     out *= (float)(s_end - s_pos) / CHIME_FADE_SAMPLES;
   }
   s_pos++;
-  return (int16_t)CLIP(out * 0.5f * INT16_MAX, (float)INT16_MIN, (float)INT16_MAX);
+  return (int16_t)PBL_CLAMP(out * 0.5f * INT16_MAX, (float)INT16_MIN, (float)INT16_MAX);
 }
 
 // ---- feeding the speaker --------------------------------------------------------
@@ -241,7 +241,7 @@ static void prv_start_locked(void) {
   s_end = 0;
   for (uint32_t i = 0; i < s_num_strikes; i++) {
     const uint32_t ring = (uint32_t)(6.0f * prv_tau_s(&s_strikes[i]) * CHIME_RATE);
-    s_end = MAX(s_end, s_strikes[i].start + ring);
+    s_end = PBL_MAX(s_end, s_strikes[i].start + ring);
   }
   if (!speaker_service_stream_open_owned(SpeakerPriorityNotification, CHIME_VOLUME,
                                          SpeakerPcmFormat_8kHz_16bit, CHIME_OWNER)) {

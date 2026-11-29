@@ -41,7 +41,7 @@ int phy_printf(const char *format, ...) {
   va_list ap;
 
   va_start(ap, format);
-  int len = vsniprintf(buf, sizeof(buf), format, ap);
+  int len = vsnprintf(buf, sizeof(buf), format, ap);
   va_end(ap);
 
   PBL_LOG_DBG("phy: %s", buf);

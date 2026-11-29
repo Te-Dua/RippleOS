@@ -168,7 +168,7 @@ static void prv_configure_gpio(uint8_t gpio, uint8_t signal, bool is_output) {
 /* ── Bus operations ──────────────────────────────────────────────── */
 
 static const struct pbl_i2c_esp32c3 *prv_i2c(const struct pbl_i2c_bus *bus) {
-  return container_of(bus, const struct pbl_i2c_esp32c3, bus);
+  return PBL_CONTAINER_OF(bus, const struct pbl_i2c_esp32c3, bus);
 }
 
 static int prv_init(const struct pbl_i2c_bus *bus) {

@@ -7,6 +7,7 @@
 
 #include <pbl/device.h>
 #include <pbl/drivers/audio.h>
+#include <pbl/drivers/charger.h>
 #include <pbl/drivers/imu/qmi8658/qmi8658.h>
 #include <pbl/drivers/uart.h>
 #include <pbl/drivers/uart/esp32_usj.h>
@@ -57,7 +58,9 @@ extern const struct pbl_uart_esp32_usj esp32c6_usj;
 extern const struct pbl_qmi8658 esp32c6_qmi8658;
 extern const struct pbl_audio esp32c6_speaker;
 extern const struct pbl_audio esp32c6_mic;
+extern const struct pbl_charger esp32c6_charger;
 #define ESP32C6_CONSOLE_UART (&esp32c6_usj.uart)
 #define ESP32C6_ACCEL (&esp32c6_qmi8658.accel)
 #define ESP32C6_SPEAKER (&esp32c6_speaker)
 #define ESP32C6_MIC (&esp32c6_mic)
+#define ESP32C6_CHARGER (&esp32c6_charger)

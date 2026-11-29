@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# The toolchain esp-radio and this crate are built and tested with, apart
+# from the repository's, which has no RISC-V targets.
+[toolchain]
+channel = "1.97.1"
+targets = ["riscv32imc-unknown-none-elf", "riscv32imac-unknown-none-elf"]

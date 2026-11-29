@@ -3,8 +3,8 @@
 
 if SOC_ESP32C6
 
-choice BT_HCI
-    default BT_HCI_ESP32
+choice NIMBLE_HCI
+    default NIMBLE_HCI_ESP32
 endchoice
 
 # The controller is esp-radio's, built from third_party/esp_radio_rs for this
@@ -117,18 +117,6 @@ config APP_RAM_ESP32C6_RUNTIME_SIZE
       point; re-measure on hardware before trusting it, because emery's
       62 KiB left the C3 184 bytes short and every app failed to start.
 
-config APP_RAM_2X_SEGMENT_SIZE
-    default APP_RAM_APLITE_SEGMENT_SIZE
-config APP_RAM_2X_RUNTIME_SIZE
-    default APP_RAM_APLITE_RUNTIME_SIZE
-config APP_RAM_3X_SEGMENT_SIZE
-    default APP_RAM_ESP32C6_SEGMENT_SIZE
-config APP_RAM_3X_RUNTIME_SIZE
-    default APP_RAM_ESP32C6_RUNTIME_SIZE
-config APP_RAM_4X_SEGMENT_SIZE
-    default APP_RAM_ESP32C6_SEGMENT_SIZE
-config APP_RAM_4X_RUNTIME_SIZE
-    default APP_RAM_ESP32C6_RUNTIME_SIZE
 
 # No worker can run here either; see soc/esp32c3/Kconfig.defconfig.
 config WORKER_RAM_SEGMENT_SIZE

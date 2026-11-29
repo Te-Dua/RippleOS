@@ -1,19 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Core Devices LLC
 # SPDX-License-Identifier: Apache-2.0
 
-# The Espressif controller as a NimBLE transport. Extends the choice in
-# subsys/bluetooth/Kconfig; the SoC defconfigs make it the default.
-choice BT_HCI
-
-config BT_HCI_ESP32
-    bool "Espressif controller through esp-radio"
-    depends on SOC_ESP32C3 || SOC_ESP32C6
-    help
-      Talk HCI to Espressif's prebuilt BLE controller, driven by
-      esp-radio, in the same image.
-
-endchoice
-
 menuconfig ESP_BT_CONTROLLER
     bool "Espressif BLE controller"
     depends on SOC_ESP32C3 || SOC_ESP32C6

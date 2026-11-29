@@ -14,7 +14,6 @@
 #include <pbl/drivers/vibe.h>
 #include <pbl/drivers/otp.h>
 #include <pbl/drivers/mcu.h>
-#include "system/status_codes.h"
 
 /* ── Vibration ─────────────────────────────────────────────────────── */
 
@@ -29,10 +28,10 @@ char *otp_get_slot(const uint8_t index) { (void)index; return NULL; }
 
 /* ── MCU ──────────────────────────────────────────────────────────── */
 
-StatusCode mcu_get_serial(void *buf, size_t *buf_sz) {
+int mcu_get_serial(void *buf, size_t *buf_sz) {
   (void)buf;
   if (buf_sz) *buf_sz = 0;
-  return S_SUCCESS;
+  return 0;
 }
 
 /* ── Driver init stubs ────────────────────────────────────────────── */

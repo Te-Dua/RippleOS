@@ -195,7 +195,7 @@ static uint16_t prv_rest_voltage(uint16_t mv, bool charging) {
   uint16_t rest = mv;
   for (uint32_t i = 0; i < s_rest_count; i++) {
     if ((now - s_rest_samples[i].ticks) <= window) {
-      rest = MAX(rest, s_rest_samples[i].mv);
+      rest = PBL_MAX(rest, s_rest_samples[i].mv);
     }
   }
   return rest;
@@ -301,21 +301,8 @@ static void prv_update_state(void *force_update) {
   const uint32_t ALWAYS_UPDATE_THRESHOLD = pbl_ratio32_from_percent(10);
   bool likely_stable = prv_is_stable(&s_last_battery_state);
 
-#ifdef CONFIG_BATTERY_HAS_SOC
-  // A hardware fuel gauge reads the cell directly; prefer it over a value
-  // derived from the voltage curve.
-  const int soc = battery_get_percent();
-  uint32_t new_charge_percent;
-  if (soc >= 0) {
-    new_charge_percent = pbl_ratio32_from_percent(soc);
-  } else {
-    new_charge_percent =
-        battery_curve_sample_ratio32_charge_percent(s_last_battery_state.voltage, charging);
-  }
-#else
   const uint16_t rest_mv = prv_rest_voltage(s_last_battery_state.voltage, charging);
   uint32_t new_charge_percent = battery_curve_sample_ratio32_charge_percent(rest_mv, charging);
-#endif
   // Allow updates iff:
   // - We are charging
   // - We are discharging and:
@@ -410,23 +397,6 @@ BatteryChargeState battery_get_charge_state(void) {
   int32_t percent = PBL_MIN((int32_t)pbl_charger_sim_get_percent(), 100);
   int32_t percent_normalized = percent;
   uint8_t charge_percent = (uint8_t)percent;
-#elif defined(CONFIG_BATTERY_HAS_SOC)
-  // A hardware fuel gauge reports a real state of charge, so report it as it
-  // is. Both adjustments below exist because of the voltage curve, and neither
-  // survives having a gauge: the 10% binning hides how imprecise a reading
-  // derived from the curve is, and the low-power reserve remap stops the
-  // curve's bottom few percent being presented as usable charge.
-  //
-  // Keeping them here would also make the watch contradict itself: the phone
-  // is sent the precise percentage over BAS (see services/bluetooth/ble_bas.c),
-  // so a binned figure on the glance reads as the two disagreeing.
-  //
-  // Low-battery protection is unaffected. battery_monitor.c decides critical
-  // and low-power from PreciseBatteryChargeState, which keeps full resolution
-  // and is compared against the same threshold in ratio32 regardless of this.
-  int32_t percent = pbl_ratio32_to_percent(s_last_battery_state.percent);
-  int32_t percent_normalized = percent;
-  uint8_t charge_percent = (uint8_t)MIN(percent, 100);
 #else
   int32_t percent = pbl_ratio32_to_percent(s_last_battery_state.percent);
 
@@ -436,7 +406,7 @@ BatteryChargeState battery_get_charge_state(void) {
                                        0);
 
 #ifdef CONFIG_BATTERY_PERCENT_1_STEP
-  uint8_t charge_percent = (uint8_t)MIN(percent_normalized, 100);
+  uint8_t charge_percent = (uint8_t)PBL_MIN(percent_normalized, 100);
 #else
   // massage rounding factor so that between 100% to 50% charge the SOC reported is biased to a
   // higher charge percent bin.

@@ -36,7 +36,7 @@ extern const struct pbl_uart_ops pbl_uart_esp32_usj_ops;
 #define PBL_UART_ESP32_USJ_DEFINE(sym, _name, _base)                                \
   PBL_UART_STATE_DEFINE(sym);                                                      \
   const struct pbl_uart_esp32_usj sym = {                                          \
-    .uart = PBL_UART_INIT(sym, _name, &pbl_uart_esp32_usj_ops, 115200, nullptr),     \
+    .uart = PBL_UART_INIT(sym, _name, nullptr, &pbl_uart_esp32_usj_ops, 115200),     \
     .base = (_base),                                                               \
   };                                                                               \
   PBL_DEVICE_REGISTER(sym, &sym.uart.dev)

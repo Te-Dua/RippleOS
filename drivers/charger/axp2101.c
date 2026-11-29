@@ -8,7 +8,7 @@
  * 299 lines because the C3 board cannot measure its battery at all: it carries
  * a BatteryModel in .noinit, loads and saves it through SettingsFile, and
  * integrates charge and discharge over time to guess at a percentage. None of
- * that is needed here -- the AXP2101 has a battery ADC, so battery_get_millivolts()
+ * that is needed here -- the AXP2101 has a battery ADC, so prv_millivolts()
  * is a register read and the estimation machinery goes away.
  *
  * TODO: every register address and bit position below is from the AXP2101
@@ -53,7 +53,8 @@
  *     whose address is a guess.
  */
 
-#include <pbl/drivers/battery.h>
+#include <pbl/drivers/charger.h>
+#include <pbl/drivers/charger/esp32.h>
 
 #include <pbl/drivers/battery/axp2101.h>
 
@@ -257,13 +258,15 @@ void axp2101_enable_panel_rails(void) {
   PBL_LOG_DBG("AXP2101: ALDO1/ALDO2 at 3.3V for the panel");
 }
 
-void battery_init(void) {
+static void prv_set_fast_charge(bool fast_charge_enabled);
+
+static int prv_init(const struct pbl_charger *charger) {
   /*
    * The panel's VCI rail comes off this PMU, so it has to be up before the
    * display driver touches the panel. This runs here rather than from
    * board_init() because board_init() is too early for the I2C layer -- the
    * bus is only registered there, and a transfer attempted that early never
-   * completes. init_drivers() calls battery_init() long before display_init(),
+   * completes. device init brings the charger up before the display,
    * so this is both late enough to work and early enough to matter.
    */
   axp2101_enable_panel_rails();
@@ -274,13 +277,13 @@ void battery_init(void) {
   if (!prv_update_reg(AXP2101_ADC_CHANNEL_CTRL, AXP2101_ADC_EN_VBAT,
                       AXP2101_ADC_EN_VBAT)) {
     PBL_LOG_ERR("AXP2101 did not answer on I2C; battery readings will be zero");
-    return;
+    return 0;
   }
 
   /*
    * Snapshot what the gauge reports before this driver writes anything, so the
    * three unconfirmed constants can be settled from a real reading rather than
-   * from recall. Compare level against battery_get_millivolts(): a cell at
+   * from recall. Compare level against prv_millivolts(): a cell at
    * 4.1 V is near full, so a level in the 80s corroborates 0xA4, and a zero
    * with a sane voltage says the gauge is not running.
    */
@@ -304,10 +307,11 @@ void battery_init(void) {
    * turning charging off to no purpose.
    */
 
-  battery_set_fast_charge(false);
+  prv_set_fast_charge(false);
+  return 0;
 }
 
-int battery_get_millivolts(void) {
+static int prv_millivolts(void) {
   uint16_t raw = 0;
   if (!prv_read_reg16(AXP2101_ADC_DATA_VBAT_H, &raw)) {
     /* No answer on the bus at all. Report the placeholder rather than zero:
@@ -329,7 +333,7 @@ int battery_get_millivolts(void) {
   return mv;
 }
 
-bool battery_is_usb_connected_impl(void) {
+static bool prv_online(void) {
   /*
    * The AXP2101 has a VBUS-good bit, and once CHECK 1 is confirmed it would be
    * the better source. Until then this uses the SOF counter, which is the same
@@ -346,7 +350,7 @@ bool battery_is_usb_connected_impl(void) {
   return first != second;
 }
 
-bool battery_charge_controller_thinks_we_are_charging_impl(void) {
+static bool prv_charging(void) {
   uint8_t status = 0;
   if (!prv_read_reg(AXP2101_STATUS2, &status)) {
     return false;
@@ -359,10 +363,10 @@ bool battery_charge_controller_thinks_we_are_charging_impl(void) {
   /* Do not claim to be charging a cell that is not there: the UI would show a
    * charging animation forever on a board running from USB with an empty
    * connector. */
-  return battery_get_millivolts() != BATTERY_NO_CELL_MV;
+  return prv_millivolts() != BATTERY_NO_CELL_MV;
 }
 
-void battery_set_charge_enable(bool charging_enabled) {
+static void prv_charge_enable(bool charging_enabled) {
   (void)prv_update_reg(AXP2101_MODULE_EN, AXP2101_MODULE_EN_CHG,
                        charging_enabled ? AXP2101_MODULE_EN_CHG : 0);
 }
@@ -378,7 +382,7 @@ static uint8_t prv_icc_code(uint16_t ma) {
                    (ma - AXP2101_ICC_LOW_MAX_MA) / AXP2101_ICC_STEP_HIGH_MA);
 }
 
-void battery_set_fast_charge(bool fast_charge_enabled) {
+static void prv_set_fast_charge(bool fast_charge_enabled) {
   const uint16_t ma = fast_charge_enabled ? AXP2101_ICC_FAST_MA : AXP2101_ICC_NORMAL_MA;
   (void)prv_update_reg(AXP2101_ICC_CFG, AXP2101_ICC_MASK, prv_icc_code(ma));
 }
@@ -392,3 +396,36 @@ bool axp2101_read_vbus_good(bool *good) {
   return true;
 }
 
+/* ── Charger class ────────────────────────────────────────────────── */
+
+static int prv_is_online(const struct pbl_charger *charger, bool *online) {
+  *online = prv_online();
+  return 0;
+}
+
+static int prv_get_status(const struct pbl_charger *charger, enum pbl_charger_status *status) {
+  *status = prv_charging() ? PBL_CHARGER_STATUS_CONSTANT_CURRENT : PBL_CHARGER_STATUS_UNKNOWN;
+  return 0;
+}
+
+static int prv_get_measurements(const struct pbl_charger *charger,
+                                struct pbl_charger_measurements *meas) {
+  *meas = (struct pbl_charger_measurements){
+    .voltage_mv = prv_millivolts(),
+    .temp_mc = 25000,
+  };
+  return 0;
+}
+
+static int prv_enable(const struct pbl_charger *charger, bool enable) {
+  prv_charge_enable(enable);
+  return 0;
+}
+
+const struct pbl_charger_ops pbl_charger_axp2101_ops = {
+  .init = prv_init,
+  .is_online = prv_is_online,
+  .get_status = prv_get_status,
+  .get_measurements = prv_get_measurements,
+  .enable = prv_enable,
+};

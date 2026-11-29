@@ -48,6 +48,13 @@ config NIMBLE_HCI_UART
       option; either can be attached to a host controller such as an
       nRF52840 dongle running an H4 HCI firmware.
 
+config NIMBLE_HCI_ESP32
+    bool "Espressif controller through esp-radio"
+    depends on SOC_ESP32C3 || SOC_ESP32C6
+    help
+      Talk HCI to Espressif's prebuilt BLE controller, driven by esp-radio,
+      in the same image.
+
 config NIMBLE_HCI_FAKE
     bool "Fake controller"
     help

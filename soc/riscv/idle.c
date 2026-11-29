@@ -86,7 +86,7 @@ void dump_current_runtime_stats(void) {}
 void pbl_analytics_external_collect_cpu_stats(void) {}
 void mcu_fpu_cleanup(void) {}
 
-McuRebootReason watchdog_clear_reset_flag(void) { return (McuRebootReason){0}; }
+struct pbl_mcu_reboot_reason watchdog_clear_reset_flag(void) { return (struct pbl_mcu_reboot_reason){0}; }
 
 uint8_t button_get_state_bits(void) { return 0; }
 void debounced_button_init(void) {}

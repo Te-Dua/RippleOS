@@ -557,7 +557,7 @@ int app_cache_add_entry(AppInstallId app_id, uint32_t total_size) {
 
     pbl_settings_close(&file);
 
-    PBL_LOG_INFO("Cached app %" PRId32 ": %" PRIu32 " bytes, %" PRIu32 " free, rv=%" PRId32,
+    PBL_LOG_INFO("Cached app %" PRId32 ": %" PRIu32 " bytes, %" PRIu32 " free, rv=%d",
                  app_id, total_size, prv_free_space(), rv);
 
     // cleanup the cache if we need to, sparing what we just wrote

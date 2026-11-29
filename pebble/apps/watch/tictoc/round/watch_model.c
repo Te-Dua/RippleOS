@@ -139,7 +139,8 @@ static ClockModel prv_clock_model_default(struct pbl_tm *tick_time) {
   const WatchInfoColor watch_color = sys_watch_info_get_color();
 
   switch (watch_color) {
-#ifdef CONFIG_PLATFORM_GABBRO
+// The ESP32-C3 ships the Gabbro set of these faces.
+#if defined(CONFIG_PLATFORM_GABBRO) || defined(CONFIG_PLATFORM_ESP32C3)
     case WATCH_INFO_COLOR_COREDEVICES_PR2_BLACK_20:
       model.num_non_local_clocks = 2;
       model.local_clock.hour_hand.thickness = 14;

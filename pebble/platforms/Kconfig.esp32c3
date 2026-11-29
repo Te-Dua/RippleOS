@@ -21,4 +21,26 @@ config PLATFORM_DISPLAY_HEIGHT
 config PLATFORM_TOUCH
     default y
 
+# RAM of the apps of every SDK execution environment. The 3.x and 4.x
+# figures are measured per SoC (soc/esp32c3/Kconfig.defconfig); 2.x apps get
+# Aplite's, and run on the round C3 too.
+
+config APP_RAM_2X_SEGMENT_SIZE
+    default 25952
+
+config APP_RAM_2X_RUNTIME_SIZE
+    default 6820
+
+config APP_RAM_3X_SEGMENT_SIZE
+    default APP_RAM_ESP32C3_SEGMENT_SIZE
+
+config APP_RAM_3X_RUNTIME_SIZE
+    default APP_RAM_ESP32C3_RUNTIME_SIZE
+
+config APP_RAM_4X_SEGMENT_SIZE
+    default APP_RAM_ESP32C3_SEGMENT_SIZE
+
+config APP_RAM_4X_RUNTIME_SIZE
+    default APP_RAM_ESP32C3_RUNTIME_SIZE
+
 endif # PLATFORM_ESP32C3

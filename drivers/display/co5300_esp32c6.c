@@ -351,7 +351,7 @@ static bool s_stream_first;
  * transaction rather than two.
  */
 static void prv_dma_write(const void *data, uint32_t len, uint32_t repeat) {
-  PBL_ASSERTN(repeat >= 1 && repeat <= ARRAY_LENGTH(s_dma_desc));
+  PBL_ASSERTN(repeat >= 1 && repeat <= PBL_ARRAY_SIZE(s_dma_desc));
   PBL_ASSERTN(len <= 0xFFFu);
 
   for (uint32_t i = 0; i < repeat; i++) {
@@ -452,7 +452,7 @@ static const struct {
 };
 
 static void prv_route_pins(void) {
-  for (unsigned i = 0; i < ARRAY_LENGTH(s_panel_pins); i++) {
+  for (unsigned i = 0; i < PBL_ARRAY_SIZE(s_panel_pins); i++) {
     const uint8_t pin = s_panel_pins[i].gpio;
     uint32_t mux = IO_MUX_GPIO(pin);
     mux &= ~IO_MUX_MCU_SEL_MASK;
@@ -853,7 +853,6 @@ static const struct pbl_display_ops s_ops = {
 
 PBL_DISPLAY_STATE_DEFINE(pbl_display_co5300);
 const struct pbl_display pbl_display_co5300 =
-    PBL_DISPLAY_INIT(pbl_display_co5300, "display", &s_ops,
-                     PBL_DEVICE_DEPS(&esp32c6_panel_rails), PBL_DISPLAY_WIDTH,
-                     PBL_DISPLAY_HEIGHT, PBL_DISPLAY_FORMAT_ARGB2222, false);
+    PBL_DISPLAY_INIT(pbl_display_co5300, "display", &esp32c6_panel_rails, &s_ops,
+                     PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT, PBL_DISPLAY_FORMAT_ARGB2222, false);
 PBL_DEVICE_REGISTER(pbl_display_co5300, &pbl_display_co5300.dev);

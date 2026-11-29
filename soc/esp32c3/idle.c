@@ -52,15 +52,11 @@ static void prv_wfi(void) {
 const struct pbl_idle_state pbl_soc_idle_states[] = {
   {.name = "wfi", .min_ticks = 1, .exit_ticks = 0, .enter = prv_wfi},
 };
-const size_t pbl_soc_num_idle_states = ARRAY_LENGTH(pbl_soc_idle_states);
-
-int pbl_soc_idle_state_limit(void) {
-  return 0;
-}
+const size_t pbl_soc_num_idle_states = PBL_ARRAY_SIZE(pbl_soc_idle_states);
 
 // ---- stubs this SoC has no hardware for ------------------------------------
 
 void mcu_fpu_cleanup(void) {}
 
-McuRebootReason watchdog_clear_reset_flag(void) { return (McuRebootReason){0}; }
+struct pbl_mcu_reboot_reason watchdog_clear_reset_flag(void) { return (struct pbl_mcu_reboot_reason){0}; }
 

@@ -49,7 +49,7 @@ static bool s_host_absent;
 static uint8_t s_pending;
 
 static uintptr_t prv_base(const struct pbl_uart *uart) {
-  return container_of(uart, const struct pbl_uart_esp32_usj, uart)->base;
+  return PBL_CONTAINER_OF(uart, const struct pbl_uart_esp32_usj, uart)->base;
 }
 
 static bool prv_wait_writable(uintptr_t base) {

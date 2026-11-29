@@ -3,8 +3,8 @@
 
 if SOC_ESP32C3
 
-choice BT_HCI
-    default BT_HCI_ESP32
+choice NIMBLE_HCI
+    default NIMBLE_HCI_ESP32
 endchoice
 
 # Flash is memory-mapped for execute-in-place at 0x42000000. The ROM checks for
@@ -99,18 +99,6 @@ config APP_RAM_ESP32C3_RUNTIME_SIZE
       so lowering this further stops those apps starting. The 2,600 bytes
       taken from here went to the segment, where every app can reach them.
 
-config APP_RAM_2X_SEGMENT_SIZE
-    default APP_RAM_APLITE_SEGMENT_SIZE
-config APP_RAM_2X_RUNTIME_SIZE
-    default APP_RAM_APLITE_RUNTIME_SIZE
-config APP_RAM_3X_SEGMENT_SIZE
-    default APP_RAM_ESP32C3_SEGMENT_SIZE
-config APP_RAM_3X_RUNTIME_SIZE
-    default APP_RAM_ESP32C3_RUNTIME_SIZE
-config APP_RAM_4X_SEGMENT_SIZE
-    default APP_RAM_ESP32C3_SEGMENT_SIZE
-config APP_RAM_4X_RUNTIME_SIZE
-    default APP_RAM_ESP32C3_RUNTIME_SIZE
 
 # Nothing here can launch a worker: the boot launch is compiled out on RISC-V,
 # and a store app's worker is ARM code that would need a second interpreter

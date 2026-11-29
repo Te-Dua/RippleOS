@@ -271,13 +271,13 @@ static void prv_close_contact(void) {
 
   const int16_t dx = s_contact_last.x - s_gesture_start.x;
   const int16_t dy = s_contact_last.y - s_gesture_start.y;
-  const int32_t adx = ABS(dx);
-  const int32_t ady = ABS(dy);
+  const int32_t adx = PBL_ABS(dx);
+  const int32_t ady = PBL_ABS(dy);
   const uint64_t now = pbl_uptime_ticks();
   const uint32_t held_ms =
       (uint32_t)(((now - s_gesture_start_ticks) * 1000) / PBL_TICK_HZ);
 
-  const bool is_swipe = (MAX(adx, ady) >= FT3168_SWIPE_MIN_PX);
+  const bool is_swipe = (PBL_MAX(adx, ady) >= FT3168_SWIPE_MIN_PX);
   const bool is_tap = !is_swipe && (held_ms <= FT3168_TAP_MAX_MS);
 
   if (!is_swipe && !is_tap) {
@@ -391,8 +391,8 @@ static void prv_process_pending_messages(void *context) {
     point.y = FT3168->max_y - point.y;
   }
 
-  point.x = CLIP(point.x, 0, FT3168->max_x - 1);
-  point.y = CLIP(point.y, 0, FT3168->max_y - 1);
+  point.x = PBL_CLAMP(point.x, 0, FT3168->max_x - 1);
+  point.y = PBL_CLAMP(point.y, 0, FT3168->max_y - 1);
 
   s_contact_last = point;
 

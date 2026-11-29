@@ -31,19 +31,5 @@ config SYSTEM_RESOURCES_MAX_SIZE
     int
     default 2097152
 
-# App RAM as the Flint emulator has it: aplite for the 2.x and 3.x
-# environments, flint for 4.x.
-config APP_RAM_2X_SEGMENT_SIZE
-    default APP_RAM_APLITE_SEGMENT_SIZE
-config APP_RAM_2X_RUNTIME_SIZE
-    default APP_RAM_APLITE_RUNTIME_SIZE
-config APP_RAM_3X_SEGMENT_SIZE
-    default APP_RAM_APLITE_SEGMENT_SIZE
-config APP_RAM_3X_RUNTIME_SIZE
-    default APP_RAM_APLITE_RUNTIME_SIZE
-config APP_RAM_4X_SEGMENT_SIZE
-    default APP_RAM_FLINT_SEGMENT_SIZE
-config APP_RAM_4X_RUNTIME_SIZE
-    default APP_RAM_FLINT_RUNTIME_SIZE
 
 endif # SOC_RISCV

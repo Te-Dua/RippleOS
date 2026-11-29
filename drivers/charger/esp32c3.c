@@ -24,7 +24,8 @@
  */
 
 #include <pbl/kernel/time.h>
-#include <pbl/drivers/battery.h>
+#include <pbl/drivers/charger.h>
+#include <pbl/drivers/charger/esp32.h>
 
 #include <pbl/drivers/rtc.h>
 #include <pbl/settings/settings.h>
@@ -60,13 +61,14 @@ static uint32_t prv_now_ms(void) {
   return (uint32_t)pbl_uptime_ms();
 }
 
-void battery_init(void) {
+static int prv_init(const struct pbl_charger *charger) {
   s_last_frame = (uint16_t)(USJ_FRAM_NUM & USJ_SOF_FRAME_IDX);
   s_last_sample_ms = prv_now_ms();
   s_usb_connected = false;
+  return 0;
 }
 
-bool battery_is_usb_connected_impl(void) {
+static bool prv_online(void) {
   uint32_t now = prv_now_ms();
 
   /* Hold the cached answer between windows so back-to-back callers see a
@@ -92,21 +94,13 @@ bool battery_is_usb_connected_impl(void) {
   return s_usb_connected;
 }
 
-bool battery_charge_controller_thinks_we_are_charging_impl(void) {
+static bool prv_charging(void) {
   /* The charge IC runs without firmware involvement and exposes no status
    * line to the SoC, so VBUS presence is all we can report. This stays
    * true once the cell is full, unlike a real charge-status pin. */
-  return battery_is_usb_connected_impl();
+  return prv_online();
 }
 
-void battery_set_charge_enable(bool charging_enabled) {
-  /* Charging is autonomous — no charge-enable line is wired to the SoC. */
-  (void)charging_enabled;
-}
-
-void battery_set_fast_charge(bool fast_charge_enabled) {
-  (void)fast_charge_enabled;
-}
 
 /* ── Runtime model (recorded, not reported) ────────────────────────
  *
@@ -284,8 +278,8 @@ static void prv_model_update(bool charging) {
   s_model.was_charging = charging;
 }
 
-int battery_get_millivolts(void) {
-  const bool charging = battery_is_usb_connected_impl();
+static int prv_millivolts(void) {
+  const bool charging = prv_online();
 
   /* Keep the model running even though it no longer drives the reported
    * level: it checkpoints how long this watch actually lasts on a charge to
@@ -295,3 +289,37 @@ int battery_get_millivolts(void) {
 
   return NOMINAL_MV;
 }
+
+/* ── Charger class ────────────────────────────────────────────────── */
+
+static int prv_is_online(const struct pbl_charger *charger, bool *online) {
+  *online = prv_online();
+  return 0;
+}
+
+static int prv_get_status(const struct pbl_charger *charger, enum pbl_charger_status *status) {
+  *status = prv_charging() ? PBL_CHARGER_STATUS_CONSTANT_CURRENT : PBL_CHARGER_STATUS_UNKNOWN;
+  return 0;
+}
+
+static int prv_get_measurements(const struct pbl_charger *charger,
+                                struct pbl_charger_measurements *meas) {
+  *meas = (struct pbl_charger_measurements){
+    .voltage_mv = prv_millivolts(),
+    .temp_mc = 25000,
+  };
+  return 0;
+}
+
+/* Charging is autonomous: no charge-enable line is wired to the SoC. */
+static int prv_enable(const struct pbl_charger *charger, bool enable) {
+  return 0;
+}
+
+const struct pbl_charger_ops pbl_charger_esp32c3_ops = {
+  .init = prv_init,
+  .is_online = prv_is_online,
+  .get_status = prv_get_status,
+  .get_measurements = prv_get_measurements,
+  .enable = prv_enable,
+};

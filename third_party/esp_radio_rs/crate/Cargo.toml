@@ -6,6 +6,10 @@ edition = "2021"
 [lib]
 crate-type = ["staticlib"]
 
+# Not a member of the repository's workspace: it pins its own esp-hal and
+# release profile.
+[workspace]
+
 # The chip is chosen by feature rather than pinned in the dependency lines, so
 # one crate serves both parts. CMake passes --features and --target from
 # CONFIG_SOC_ESP32C*; see ../CMakeLists.txt. Building with neither selected

@@ -128,5 +128,5 @@ static int prv_init(const struct pbl_device *dev) {
 
 PBL_DEVICE_STATE_DEFINE(pbl_input_esp32c6_keys);
 const struct pbl_device pbl_input_esp32c6_keys =
-    PBL_DEVICE_INIT(pbl_input_esp32c6_keys, "keys", prv_init, nullptr, nullptr);
+    PBL_DEVICE_INIT(pbl_input_esp32c6_keys, "keys", prv_init, nullptr);
 PBL_DEVICE_REGISTER(pbl_input_esp32c6_keys, &pbl_input_esp32c6_keys);

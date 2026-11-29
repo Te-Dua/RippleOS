@@ -227,7 +227,7 @@ void arch_idle(pbl_tick_t max_ticks) {
     // Read again under the mask: a thread that ran since the idle thread's
     // read may have set a nearer timeout, and sleeping to the old one loses it.
     (void)max_ticks;
-    timekeeping_idle(sched_idle_ticks());
+    idle_enter(sched_idle_ticks());
   }
   __asm volatile("csrsi mstatus, 8" ::: "memory");
 }

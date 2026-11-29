@@ -12,4 +12,19 @@ config PLATFORM_DISPLAY_WIDTH
 config PLATFORM_DISPLAY_HEIGHT
     default 168
 
+# App RAM as the Flint emulator has it: Aplite's for 2.x and 3.x apps,
+# Flint's for 4.x.
+
+config APP_RAM_3X_SEGMENT_SIZE
+    default 25952
+
+config APP_RAM_3X_RUNTIME_SIZE
+    default 6820
+
+config APP_RAM_4X_SEGMENT_SIZE
+    default 67584
+
+config APP_RAM_4X_RUNTIME_SIZE
+    default 30720
+
 endif # PLATFORM_RISCV_QEMU

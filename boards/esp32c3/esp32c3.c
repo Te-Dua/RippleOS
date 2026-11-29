@@ -3,6 +3,7 @@
 
 #include <pbl/board.h>
 #include "console/dbgserial.h"
+#include <pbl/drivers/charger/esp32.h>
 #include <pbl/kernel/work.h>
 
 #include <pbl/drivers/exti.h>
@@ -26,6 +27,11 @@
 // only broken out on the JST header, so the USB connector is the console the
 // board actually offers.
 PBL_UART_ESP32_USJ_DEFINE(esp32c3_usj, "usj", 0x60043000);
+
+PBL_CHARGER_STATE_DEFINE(esp32c3_charger);
+const struct pbl_charger esp32c3_charger =
+    PBL_CHARGER_INIT(esp32c3_charger, "charger", nullptr, &pbl_charger_esp32c3_ops);
+PBL_DEVICE_REGISTER(esp32c3_charger, &esp32c3_charger.dev);
 
 
 

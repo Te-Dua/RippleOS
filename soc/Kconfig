@@ -12,10 +12,12 @@ rsource "*/Kconfig.soc"
 config SOC_ESP32C3
     bool "Espressif ESP32-C3"
     select RISCV32
+    select SOC_HAS_IDLE_STATES
     select SOC_HAS_RESET
 
 config SOC_ESP32C6
     bool "Espressif ESP32-C6"
+    select SOC_HAS_IDLE_STATES
     select SOC_HAS_RESET
     select RISCV32
 

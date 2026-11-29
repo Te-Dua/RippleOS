@@ -136,9 +136,9 @@ static bool prv_install_bin(const uint8_t *src_bin, size_t bin_len, const uint8_
     };
     strncpy(db.name, info.name, sizeof(db.name));
 
-    const status_t rv = app_db_insert((const uint8_t *)&uuid, sizeof(Uuid),
+    const int rv = app_db_insert((const uint8_t *)&uuid, sizeof(Uuid),
                                       (const uint8_t *)&db, sizeof(db));
-    if (rv != S_SUCCESS) {
+    if (rv != 0) {
       PBL_LOG_ERR("arm_load: app_db_insert failed %" PRId32, (int32_t)rv);
       pbl_free(bin);
       return false;
@@ -162,9 +162,9 @@ static bool prv_install_bin(const uint8_t *src_bin, size_t bin_len, const uint8_
 
   // Without a cache entry the launcher decides the binary is missing and starts
   // App Fetch to pull it from the phone, which has never heard of this app.
-  const status_t cache_rv = app_cache_add_entry(id, (uint32_t)(bin_len + res_len));
-  if (FAILED(cache_rv)) {
-    PBL_LOG_ERR("arm_load: app_cache_add_entry failed %" PRId32, cache_rv);
+  const int cache_rv = app_cache_add_entry(id, (uint32_t)(bin_len + res_len));
+  if (cache_rv < 0) {
+    PBL_LOG_ERR("arm_load: app_cache_add_entry failed %d", cache_rv);
     return false;
   }
 
@@ -179,7 +179,7 @@ static bool prv_install_bin(const uint8_t *src_bin, size_t bin_len, const uint8_
 static bool prv_probe_load(AppInstallId id) {
   PebbleProcessInfo info;
   const AppStorageGetAppInfoResult info_rv =
-      app_storage_get_process_info(&info, NULL, id, PebbleTask_App);
+      app_storage_get_process_info(&info, NULL, NULL, id, PebbleTask_App);
   if (info_rv != GET_APP_INFO_SUCCESS) {
     PBL_LOG_ERR("arm_load: get_process_info failed %d", (int)info_rv);
     return false;
@@ -198,7 +198,7 @@ static bool prv_probe_load(AppInstallId id) {
   }
 
   PebbleProcessMdFlash md;
-  process_metadata_init_with_flash_header(&md, &info, id, PebbleTask_App, NULL);
+  process_metadata_init_with_flash_header(&md, &info, id, PebbleTask_App, NULL, NULL);
 
   MemorySegment dest = {
       .start = buf,
@@ -282,11 +282,11 @@ static bool prv_pbw_pick_platform(const uint8_t *zip, size_t zip_len, const uint
   for (size_t i = 0; i < sizeof(plats) / sizeof(plats[0]); i++) {
     char bin_name[32];
     char res_name[40];
-    sniprintf(bin_name, sizeof(bin_name), "%s/pebble-app.bin", plats[i]);
+    snprintf(bin_name, sizeof(bin_name), "%s/pebble-app.bin", plats[i]);
     if (!prv_zip_find(zip, zip_len, bin_name, bin, bin_len)) {
       continue;
     }
-    sniprintf(res_name, sizeof(res_name), "%s/app_resources.pbpack", plats[i]);
+    snprintf(res_name, sizeof(res_name), "%s/app_resources.pbpack", plats[i]);
     if (!prv_zip_find(zip, zip_len, res_name, res, res_len)) {
       *res = NULL;
       *res_len = 0;

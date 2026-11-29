@@ -773,7 +773,7 @@ static void prv_do_init(void) {
       const uint32_t shortfall = s_pb_state.total_size - have;
       PBL_LOG_INFO("PutBytes short by %" PRIu32 " bytes for a %" PRIu32 " byte object, evicting",
                    shortfall, s_pb_state.total_size);
-      if (app_cache_free_up_space(shortfall) == S_SUCCESS) {
+      if (app_cache_free_up_space(shortfall) == 0) {
         success = prv_setup_storage_for_init_request(request, index);
       }
       if (!success) {

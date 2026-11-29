@@ -1132,7 +1132,7 @@ void animation_private_timer_callback(void *context) {
   // controller drives the delay to zero and frames run back-to-back (92% CPU).
   // A small fixed floor yields the CPU each frame without the ratcheting
   // problem of the old frame_interval giveback.
-  delay_ms = MAX(delay_ms, (uint32_t)ANIMATION_ESP32C3_MIN_FRAME_DELAY_MS);
+  delay_ms = PBL_MAX(delay_ms, (uint32_t)ANIMATION_ESP32C3_MIN_FRAME_DELAY_MS);
 #endif
 
   prv_reschedule_timer(state, delay_ms);

@@ -232,13 +232,13 @@ static void prv_close_contact(void) {
 
   const int16_t dx = s_contact_last.x - s_contact_start.x;
   const int16_t dy = s_contact_last.y - s_contact_start.y;
-  const int32_t adx = ABS(dx);
-  const int32_t ady = ABS(dy);
+  const int32_t adx = PBL_ABS(dx);
+  const int32_t ady = PBL_ABS(dy);
   const uint32_t held_ms =
       (uint32_t)(((pbl_uptime_ticks() - s_contact_start_ticks) * 1000) / PBL_TICK_HZ);
 
   ButtonId inject_button = NUM_BUTTONS; /* sentinel: no injection */
-  if (MAX(adx, ady) >= CST816_INJECT_SWIPE_MIN_PX) {
+  if (PBL_MAX(adx, ady) >= CST816_INJECT_SWIPE_MIN_PX) {
     if (adx > ady) {
       inject_button = (dx > 0) ? BUTTON_ID_BACK : BUTTON_ID_SELECT;
     } else {

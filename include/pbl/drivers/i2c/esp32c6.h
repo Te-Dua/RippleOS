@@ -29,7 +29,7 @@ void pbl_i2c_esp32c6_irq_handler(const struct pbl_i2c_bus *bus);
 #define PBL_I2C_ESP32C6_DEFINE(sym, _name, _sda, _scl, _line, _prio) \
   PBL_I2C_BUS_STATE_DEFINE(sym);                                    \
   const struct pbl_i2c_esp32c6 sym = {                              \
-    .bus = PBL_I2C_BUS_INIT(sym, _name, &pbl_i2c_esp32c6_ops, nullptr), \
+    .bus = PBL_I2C_BUS_INIT(sym, _name, nullptr, &pbl_i2c_esp32c6_ops), \
     .sda_gpio = (_sda),                                             \
     .scl_gpio = (_scl),                                             \
     .cpu_int_line = (_line),                                        \

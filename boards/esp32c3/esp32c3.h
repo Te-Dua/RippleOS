@@ -34,7 +34,10 @@ static const BoardConfigMag BOARD_CONFIG_MAG = {
 };
 
 //! Devices the board defines, for its roles.yml.
+#include <pbl/drivers/charger.h>
 #include <pbl/drivers/uart/esp32_usj.h>
 
 extern const struct pbl_uart_esp32_usj esp32c3_usj;
+extern const struct pbl_charger esp32c3_charger;
 #define ESP32C3_CONSOLE_UART (&esp32c3_usj.uart)
+#define ESP32C3_CHARGER (&esp32c3_charger)

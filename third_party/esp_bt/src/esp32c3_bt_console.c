@@ -55,7 +55,7 @@ static int prv_notify_host_recv(uint8_t *data, uint16_t len) {
   size_t n = 0;
 
   for (uint16_t i = 0; i < len && n + 3 < sizeof(line); i++) {
-    n += sniprintf(line + n, sizeof(line) - n, "%02x ", data[i]);
+    n += snprintf(line + n, sizeof(line) - n, "%02x ", data[i]);
   }
   line[n] = '\0';
 

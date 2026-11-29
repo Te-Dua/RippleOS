@@ -151,9 +151,5 @@ extern AudioDevice *const AUDIO;
 void board_early_init(void);
 void board_init(void);
 
-// QEMU doesn't have newlib-nano sniprintf; use standard snprintf
-#include <stdio.h>
-#define sniprintf snprintf
-
 #include <pbl/drivers/gpio/esp32.h>
 

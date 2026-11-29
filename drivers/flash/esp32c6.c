@@ -228,6 +228,6 @@ static const struct pbl_flash_geometry s_geometry = {
 
 PBL_FLASH_STATE_DEFINE(pbl_flash_esp32c6);
 const struct pbl_flash pbl_flash_esp32c6 =
-    PBL_FLASH_INIT(pbl_flash_esp32c6, "flash", nullptr, nullptr, &s_ops,
+    PBL_FLASH_INIT(pbl_flash_esp32c6, "flash", nullptr, &s_ops,
                    &s_geometry, nullptr, nullptr);
 PBL_DEVICE_REGISTER(pbl_flash_esp32c6, &pbl_flash_esp32c6.dev);

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 pbl_library()
-pbl_library_sources_ifdef(CONFIG_BT_HCI_ESP32 hci_esp_radio.c)
+pbl_library_sources_ifdef(CONFIG_NIMBLE_HCI_ESP32 hci_esp_radio.c)
 pbl_library_sources_ifdef(CONFIG_NIMBLE_HCI_FAKE hci_fake.c)
 pbl_library_sources_ifdef(CONFIG_NIMBLE_HCI_NRF_SDC hci_alloc.c hci_nrf_sdc.c)
 pbl_library_sources_ifdef(CONFIG_NIMBLE_HCI_SF32LB hci_alloc.c hci_sf32lb.c)

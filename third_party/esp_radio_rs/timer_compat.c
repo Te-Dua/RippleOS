@@ -29,7 +29,7 @@ struct prv_timer {
 };
 
 static void prv_expired(struct pbl_work *work) {
-  struct prv_timer *t = container_of(work, struct prv_timer, work.work);
+  struct prv_timer *t = PBL_CONTAINER_OF(work, struct prv_timer, work.work);
 
   if (t->repeating) {
     pbl_delayed_work_schedule_next(&t->work, t->period);
