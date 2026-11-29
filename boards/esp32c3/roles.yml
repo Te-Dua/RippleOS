@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+console_uart:
+  symbol: ESP32C3_CONSOLE_UART
+  include: pbl/board.h
+display:
+  symbol: (&pbl_display_gc9a01)
+  include: pbl/drivers/display/gc9a01_esp32c3.h
+backlight:
+  symbol: (&pbl_backlight_esp32c3)
+  include: pbl/drivers/backlight/esp32c3.h
+touch:
+  symbol: (&pbl_touch_cst816_esp32c3)
+  include: pbl/drivers/touch/cst816_esp32c3/cst816.h
+flash:
+  symbol: (&pbl_flash_esp32c3)
+  include: pbl/drivers/flash/esp32c3.h
+# The ESP32-2424S012 has no accelerometer, light sensor, motor or microphone:
+# simulated stand-ins, which read as a still watch, a fixed level and silence.
+accel:
+  symbol: SIM_ACCEL
+  include: pbl/drivers/imu/sim.h
+als:
+  symbol: SIM_ALS
+  include: pbl/drivers/als/sim.h
+vibe:
+  symbol: NONE_VIBE
+  include: pbl/drivers/vibe/none.h
+mic:
+  symbol: SIM_MIC
+  include: pbl/drivers/audio/sim.h
+die_temp:
+  symbol: (&pbl_temp_esp32c3)
+  include: pbl/drivers/temp/esp32.h
+rtc:
+  symbol: RETAINED_RTC
+  include: pbl/drivers/rtc/retained.h

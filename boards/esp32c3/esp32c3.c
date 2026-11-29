@@ -6,18 +6,16 @@
 #include <pbl/kernel/work.h>
 
 #include <pbl/drivers/exti.h>
-#include <pbl/drivers/ambient/posix.h>
 #include <pbl/drivers/uart/esp32_usj.h>
 #include <pbl/drivers/display/gc9a01_esp32c3.h>
 #include <pbl/drivers/touch/cst816_esp32c3/cst816.h>
 #include <pbl/drivers/backlight/esp32c3.h>
 #include <pbl/drivers/flash/esp32c3.h>
 #include <pbl/drivers/rtc/retained.h>
-#include <pbl/drivers/temperature/esp32.h>
+#include <pbl/drivers/temp/esp32.h>
 #include <pbl/drivers/vibe/none.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/i2c/esp32c3.h>
-#include <pbl/drivers/imu/posix.h>
 #include <pbl/logging/logging.h>
 #include "kernel/fault_handling.h"
 #include "pbl/services/bluetooth/bluetooth_ctl.h"
@@ -27,11 +25,9 @@
 // Debug console over the USB Serial/JTAG controller. UART0 (GPIO20/21) is
 // only broken out on the JST header, so the USB connector is the console the
 // board actually offers.
-PBL_UART_ESP32_USJ_DEFINE(s_usj, "usj", 0x60043000);
+PBL_UART_ESP32_USJ_DEFINE(esp32c3_usj, "usj", 0x60043000);
 
-const struct pbl_uart *const CONSOLE_UART = &s_usj.uart;
 
-const struct pbl_display *const DISPLAY = &pbl_display_gc9a01;
 
 const BoardConfigPower BOARD_CONFIG_POWER = {
   .low_power_threshold = 2U,
@@ -66,8 +62,6 @@ const BoardConfigButton BOARD_CONFIG_BUTTON = {
     [BUTTON_ID_SELECT] = {"Select", nullptr, 9, GPIO_PuPd_UP, false, PBL_INPUT_KEY_SELECT},
     [BUTTON_ID_DOWN] = {"Down", nullptr, 3, GPIO_PuPd_UP, false, PBL_INPUT_KEY_DOWN},
   },
-  .timer = nullptr,
-  .timer_irqn = TIMER0_IRQn,
 };
 
 
@@ -262,20 +256,12 @@ void board_launcher_post_init(void) {
 
 }
 
-const struct pbl_accel *const ACCEL = POSIX_ACCEL;
 
-const struct pbl_als *const ALS = POSIX_ALS;
 
-const struct pbl_backlight *const BACKLIGHT = &pbl_backlight_esp32c3;
 
-const struct pbl_touch *const TOUCH = &pbl_touch_cst816_esp32c3;
 
-const struct pbl_temp *const DIE_TEMP = &pbl_temp_esp32c3;
 
 /* The wall clock: the time last set, on the kernel uptime. */
-const struct pbl_rtc *const RTC = RETAINED_RTC;
 
-const struct pbl_flash *const FLASH = &pbl_flash_esp32c3;
 
 /* No motor. */
-const struct pbl_vibe *const VIBE = NONE_VIBE;

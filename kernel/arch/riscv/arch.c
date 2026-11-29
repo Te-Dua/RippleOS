@@ -119,6 +119,23 @@ void arch_irq_enable(void) {
   }
 }
 
+unsigned int arch_irq_lock(void) {
+  uint32_t mstatus;
+  __asm volatile("csrrci %0, mstatus, 8" : "=r"(mstatus)::"memory");
+  return mstatus & MSTATUS_MIE;
+}
+
+void arch_irq_unlock(unsigned int key) {
+  // Only the outermost lock found interrupts enabled.
+  if (key != 0u) {
+    arch_irq_enable();
+  }
+}
+
+bool arch_irq_is_locked(void) {
+  return !arch_irqs_enabled();
+}
+
 void arch_switch_request(void) {
   s_switch_pending = 1u;
   if (g_riscv_isr_depth != 0u) {
@@ -174,7 +191,8 @@ uint32_t pbl_riscv_trap_c(uint32_t mcause, uint32_t *ctx) {
   }
   s_switch_pending = 0u;
 
-  struct pbl_thread *next = sched_switch_in();
+  struct pbl_thread *next = sched_next;
+  arch_cur_set(next);
   uintptr_t sp = (uintptr_t)next->backend.sp;
   // A thread's saved stack pointer must land inside the stack it was given.
   // Restoring a bad one puts the fault miles from its cause -- the first time
@@ -199,7 +217,6 @@ void arch_start(void) {
   // writing the table base is enough.
   __asm volatile("csrw mtvec, %0" ::"r"((uintptr_t)pbl_riscv_vectors));
 
-  irq_reset();
   pbl_riscv_start_first();
 }
 

@@ -13,8 +13,8 @@
  * different range.
  */
 
-#include <pbl/drivers/temperature.h>
-#include <pbl/drivers/temperature/esp32.h>
+#include <pbl/drivers/temp.h>
+#include <pbl/drivers/temp/esp32.h>
 
 #include <pbl/kernel/delay.h>
 

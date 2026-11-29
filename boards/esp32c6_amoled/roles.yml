@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+console_uart:
+  symbol: ESP32C6_CONSOLE_UART
+  include: pbl/board.h
+display:
+  symbol: (&pbl_display_co5300)
+  include: pbl/drivers/display/co5300.h
+backlight:
+  symbol: (&pbl_backlight_co5300)
+  include: pbl/drivers/backlight/co5300.h
+touch:
+  symbol: (&pbl_touch_ft3168)
+  include: pbl/drivers/touch/ft3168/ft3168.h
+flash:
+  symbol: (&pbl_flash_esp32c6)
+  include: pbl/drivers/flash/esp32c6.h
+accel:
+  symbol: ESP32C6_ACCEL
+  include: pbl/board.h
+# No light sensor: a fixed simulated level.
+als:
+  symbol: SIM_ALS
+  include: pbl/drivers/als/sim.h
+# No motor: notifications chime on the speaker instead.
+vibe:
+  symbol: NONE_VIBE
+  include: pbl/drivers/vibe/none.h
+speaker:
+  symbol: ESP32C6_SPEAKER
+  include: pbl/board.h
+mic:
+  symbol: ESP32C6_MIC
+  include: pbl/board.h
+die_temp:
+  symbol: (&pbl_temp_esp32c6)
+  include: pbl/drivers/temp/esp32.h
+rtc:
+  symbol: RETAINED_RTC
+  include: pbl/drivers/rtc/retained.h

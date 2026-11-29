@@ -64,8 +64,3 @@ void mcu_fpu_cleanup(void) {}
 
 McuRebootReason watchdog_clear_reset_flag(void) { return (McuRebootReason){0}; }
 
-void voice_window_create(void) {}
-void voice_window_destroy(void) {}
-void voice_window_push(void) {}
-void voice_window_reset(void) {}
-void voice_window_set_confirmation_enabled(void) {}

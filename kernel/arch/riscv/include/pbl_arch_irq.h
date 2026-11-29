@@ -21,6 +21,10 @@
 
 #include <stdbool.h>
 
+unsigned int arch_irq_lock(void);
+void arch_irq_unlock(unsigned int key);
+bool arch_irq_is_locked(void);
+
 // Masks every interrupt, returning the previous machine interrupt enable bit
 static inline unsigned int arch_irq_disable_all(void) {
   unsigned int mstatus;

@@ -18,7 +18,6 @@
 #define BT_VENDOR_ID 0x0EEA
 #define BT_VENDOR_NAME "Core Devices LLC"
 
-extern const struct pbl_uart *const CONSOLE_UART;
 //! The I2C bus the touch controller sits on.
 extern const struct pbl_i2c_esp32c3 esp32c3_i2c0;
 extern const BoardConfigPower BOARD_CONFIG_POWER;
@@ -33,3 +32,9 @@ static const BoardConfigAccel BOARD_CONFIG_ACCEL = {
 static const BoardConfigMag BOARD_CONFIG_MAG = {
   .mag_config = {{0}},
 };
+
+//! Devices the board defines, for its roles.yml.
+#include <pbl/drivers/uart/esp32_usj.h>
+
+extern const struct pbl_uart_esp32_usj esp32c3_usj;
+#define ESP32C3_CONSOLE_UART (&esp32c3_usj.uart)

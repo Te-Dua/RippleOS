@@ -4,7 +4,7 @@
 /*
  * SPEAKER and MIC of the Waveshare ESP32-C6 AMOLED board, on the I2S core in
  * esp32c6_i2s.c. The core moves fixed 10 ms stereo blocks at 16 kHz; these
- * devices copy them to and from the class ring, period by period, and hand
+ * DAIs copy them to and from the card's ring, period by period, and hand
  * each period back with pbl_audio_period_elapsed().
  */
 
@@ -94,7 +94,7 @@ static void prv_tx_hook(int16_t *stereo, void *context) {
   }
 }
 
-static void prv_speaker_get_caps(const struct pbl_audio *audio, struct pbl_audio_caps *caps) {
+static void prv_speaker_get_caps(const struct pbl_audio_dai *dai, struct pbl_audio_caps *caps) {
   *caps = (struct pbl_audio_caps){
     .rates = PBL_AUDIO_RATE_16000,
     .min_channels = 1U,
@@ -106,30 +106,30 @@ static void prv_speaker_get_caps(const struct pbl_audio *audio, struct pbl_audio
   };
 }
 
-static int prv_speaker_start(const struct pbl_audio *audio, const struct pbl_audio_stream *stream,
+static int prv_speaker_start(const struct pbl_audio_dai *dai, const struct pbl_audio_stream *stream,
                              int32_t gain_mdb, bool mute) {
   s_tx = (struct prv_cursor){0};
   memset(s_hpf, 0, sizeof(s_hpf));
   audio_i2s_set_volume(prv_dac_volume(gain_mdb, mute));
-  return audio_i2s_start(AudioI2SDirTx, prv_tx_hook, (void *)audio) ? 0 : -EIO;
+  return audio_i2s_start(AudioI2SDirTx, prv_tx_hook, (void *)pbl_audio_dai_card(dai)) ? 0 : -EIO;
 }
 
-static int prv_speaker_stop(const struct pbl_audio *audio) {
+static int prv_speaker_stop(const struct pbl_audio_dai *dai) {
   audio_i2s_stop(AudioI2SDirTx);
   return 0;
 }
 
-static int prv_speaker_set_gain(const struct pbl_audio *audio, int32_t gain_mdb) {
-  audio_i2s_set_volume(prv_dac_volume(gain_mdb, audio->state->mute));
+static int prv_speaker_set_gain(const struct pbl_audio_dai *dai, int32_t gain_mdb) {
+  audio_i2s_set_volume(prv_dac_volume(gain_mdb, pbl_audio_dai_card(dai)->state->mute));
   return 0;
 }
 
-static int prv_speaker_set_mute(const struct pbl_audio *audio, bool mute) {
-  audio_i2s_set_volume(prv_dac_volume(audio->state->gain_mdb, mute));
+static int prv_speaker_set_mute(const struct pbl_audio_dai *dai, bool mute) {
+  audio_i2s_set_volume(prv_dac_volume(pbl_audio_dai_card(dai)->state->gain_mdb, mute));
   return 0;
 }
 
-const struct pbl_audio_ops pbl_audio_esp32c6_speaker_ops = {
+const struct pbl_audio_dai_ops pbl_audio_esp32c6_speaker_ops = {
   .get_caps = prv_speaker_get_caps,
   .start = prv_speaker_start,
   .stop = prv_speaker_stop,
@@ -165,7 +165,7 @@ static int prv_adc_gain_db(int32_t gain_mdb, bool mute) {
   return mute ? 0 : (int)(gain_mdb / 1000);
 }
 
-static void prv_mic_get_caps(const struct pbl_audio *audio, struct pbl_audio_caps *caps) {
+static void prv_mic_get_caps(const struct pbl_audio_dai *dai, struct pbl_audio_caps *caps) {
   *caps = (struct pbl_audio_caps){
     .rates = PBL_AUDIO_RATE_16000,
     .min_channels = 1U,
@@ -177,24 +177,24 @@ static void prv_mic_get_caps(const struct pbl_audio *audio, struct pbl_audio_cap
   };
 }
 
-static int prv_mic_start(const struct pbl_audio *audio, const struct pbl_audio_stream *stream,
+static int prv_mic_start(const struct pbl_audio_dai *dai, const struct pbl_audio_stream *stream,
                          int32_t gain_mdb, bool mute) {
   s_rx = (struct prv_cursor){0};
   audio_i2s_set_mic_gain(prv_adc_gain_db(gain_mdb, mute));
-  return audio_i2s_start(AudioI2SDirRx, prv_rx_hook, (void *)audio) ? 0 : -EIO;
+  return audio_i2s_start(AudioI2SDirRx, prv_rx_hook, (void *)pbl_audio_dai_card(dai)) ? 0 : -EIO;
 }
 
-static int prv_mic_stop(const struct pbl_audio *audio) {
+static int prv_mic_stop(const struct pbl_audio_dai *dai) {
   audio_i2s_stop(AudioI2SDirRx);
   return 0;
 }
 
-static int prv_mic_set_gain(const struct pbl_audio *audio, int32_t gain_mdb) {
-  audio_i2s_set_mic_gain(prv_adc_gain_db(gain_mdb, audio->state->mute));
+static int prv_mic_set_gain(const struct pbl_audio_dai *dai, int32_t gain_mdb) {
+  audio_i2s_set_mic_gain(prv_adc_gain_db(gain_mdb, pbl_audio_dai_card(dai)->state->mute));
   return 0;
 }
 
-const struct pbl_audio_ops pbl_audio_esp32c6_mic_ops = {
+const struct pbl_audio_dai_ops pbl_audio_esp32c6_mic_ops = {
   .get_caps = prv_mic_get_caps,
   .start = prv_mic_start,
   .stop = prv_mic_stop,

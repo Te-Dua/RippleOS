@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include <pbl/drivers/temperature.h>
+#include <pbl/drivers/temp.h>
 
 /** @brief The ESP32-C3's on-die temperature sensor. */
 extern const struct pbl_temp pbl_temp_esp32c3;

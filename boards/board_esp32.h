@@ -13,8 +13,6 @@
 #include <applib/ui/click.h>
 #include <pbl/input/input.h>
 
-#include <cmsis_core.h>
-
 // Compatibility type for gpio.h (QEMU has no real GPIO peripheral struct)
 typedef void GPIO_TypeDef;
 
@@ -99,8 +97,6 @@ typedef struct {
 
 typedef struct {
   ButtonConfig buttons[NUM_BUTTONS];
-  void *timer;
-  int timer_irqn;
 } BoardConfigButton;
 
 typedef struct {

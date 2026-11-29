@@ -17,13 +17,12 @@
 #include <pbl/drivers/audio.h>
 #include <pbl/drivers/audio/esp32c6_i2s.h>
 #include <pbl/drivers/exti.h>
-#include <pbl/drivers/ambient/posix.h>
 #include <pbl/drivers/backlight/co5300.h>
 #include <pbl/drivers/display/co5300.h>
 #include <pbl/drivers/touch/ft3168/ft3168.h>
 #include <pbl/drivers/flash/esp32c6.h>
 #include <pbl/drivers/rtc/retained.h>
-#include <pbl/drivers/temperature/esp32.h>
+#include <pbl/drivers/temp/esp32.h>
 #include <pbl/drivers/vibe/none.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/drivers/i2c/esp32c6.h>
@@ -38,13 +37,11 @@
 /* Debug console over the USB Serial/JTAG controller. UART0's pins are only on
  * the solder pads, so the Type-C connector is the console the board offers. */
 /* 0x6000f000 here, not the C3's 0x60043000. */
-PBL_UART_ESP32_USJ_DEFINE(s_usj, "usj", 0x6000F000);
+PBL_UART_ESP32_USJ_DEFINE(esp32c6_usj, "usj", 0x6000F000);
 
-const struct pbl_uart *const CONSOLE_UART = &s_usj.uart;
 
 /* Width and height are the render geometry, not the glass -- the driver
  * doubles into 410x502. */
-const struct pbl_display *const DISPLAY = &pbl_display_co5300;
 
 /* SCLK 0 and D0..D3 on 1..4 are claimed by SPI2 through IO_MUX and so do not
  * appear here. CS and RST are driven by hand. */
@@ -89,25 +86,22 @@ const BoardConfigButton BOARD_CONFIG_BUTTON = {
     [BUTTON_ID_BACK] = {"Back", nullptr, 18, GPIO_PuPd_UP, true, PBL_INPUT_KEY_BACK},
     [BUTTON_ID_SELECT] = {"Select", nullptr, 9, GPIO_PuPd_UP, false, PBL_INPUT_KEY_SELECT},
   },
-  .timer = nullptr,
-  .timer_irqn = TIMER0_IRQn,
 };
 
 /* Audio: an ES8311 DAC and an ES7210 microphone ADC on I2S0, both I2C slaves;
  * the pins and the amplifier enable live in drivers/audio/esp32c6_i2s.c. */
-PBL_AUDIO_STATE_DEFINE(s_speaker);
-static const struct pbl_audio s_speaker = PBL_AUDIO_INIT(
-    s_speaker, "speaker", PBL_AUDIO_PLAYBACK, &pbl_audio_esp32c6_speaker_ops, nullptr, nullptr);
-PBL_DEVICE_REGISTER(s_speaker, &s_speaker.dev);
+PBL_AUDIO_DAI_STATE_DEFINE(esp32c6_i2s_tx);
+static const struct pbl_audio_dai esp32c6_i2s_tx = PBL_AUDIO_DAI_INIT(
+    esp32c6_i2s_tx, "i2s-tx", PBL_AUDIO_PLAYBACK, &pbl_audio_esp32c6_speaker_ops, nullptr);
+PBL_DEVICE_REGISTER(esp32c6_i2s_tx, &esp32c6_i2s_tx.dev);
+PBL_AUDIO_CARD_DEFINE(esp32c6_speaker, "speaker", &esp32c6_i2s_tx, nullptr, nullptr, 0, 0);
 
-const struct pbl_audio *const SPEAKER = &s_speaker;
+PBL_AUDIO_DAI_STATE_DEFINE(esp32c6_i2s_rx);
+static const struct pbl_audio_dai esp32c6_i2s_rx = PBL_AUDIO_DAI_INIT(
+    esp32c6_i2s_rx, "i2s-rx", PBL_AUDIO_CAPTURE, &pbl_audio_esp32c6_mic_ops, nullptr);
+PBL_DEVICE_REGISTER(esp32c6_i2s_rx, &esp32c6_i2s_rx.dev);
+PBL_AUDIO_CARD_DEFINE(esp32c6_mic, "mic", &esp32c6_i2s_rx, nullptr, nullptr, 0, 0);
 
-PBL_AUDIO_STATE_DEFINE(s_mic);
-static const struct pbl_audio s_mic = PBL_AUDIO_INIT(
-    s_mic, "mic", PBL_AUDIO_CAPTURE, &pbl_audio_esp32c6_mic_ops, nullptr, nullptr);
-PBL_DEVICE_REGISTER(s_mic, &s_mic.dev);
-
-const struct pbl_audio *const MIC = &s_mic;
 
 /* ── I2C0 ──────────────────────────────────────────────────────────
  *
@@ -206,7 +200,7 @@ static void prv_console_flush_cb(void *data) {
 #define USB_SERIAL_JTAG_INT_SRC 48
 
 static void prv_console_isr(void *arg) {
-  pbl_uart_esp32_usj_irq_handler(&s_usj);
+  pbl_uart_esp32_usj_irq_handler(&esp32c6_usj);
 }
 
 void board_init(void) {
@@ -419,24 +413,16 @@ void board_launcher_post_init(void) {
 /* Measured on the board: with 12 o'clock up the sensor's X reads +1 g, with
  * 3 o'clock up its Y reads -1 g, and face up its Z reads +1 g. Pebble reports
  * the gravity vector (face up is z = -1000), hence the signs. */
-PBL_QMI8658_DEFINE(s_qmi8658, &s_i2c0.bus, 0x6B,
+PBL_QMI8658_DEFINE(esp32c6_qmi8658, &s_i2c0.bus, 0x6B,
                    .axis_map = {[AXIS_X] = 1, [AXIS_Y] = 0, [AXIS_Z] = 2},
                    .axis_dir = {[AXIS_X] = 1, [AXIS_Y] = -1, [AXIS_Z] = -1});
 
-const struct pbl_accel *const ACCEL = &s_qmi8658.accel;
 
-const struct pbl_als *const ALS = POSIX_ALS;
 
-const struct pbl_backlight *const BACKLIGHT = &pbl_backlight_co5300;
 
-const struct pbl_touch *const TOUCH = &pbl_touch_ft3168;
 
-const struct pbl_temp *const DIE_TEMP = &pbl_temp_esp32c6;
 
 /* The wall clock: the time last set, on the kernel uptime. */
-const struct pbl_rtc *const RTC = RETAINED_RTC;
 
-const struct pbl_flash *const FLASH = &pbl_flash_esp32c6;
 
 /* No motor: notifications chime on the speaker instead. */
-const struct pbl_vibe *const VIBE = NONE_VIBE;

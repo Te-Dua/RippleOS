@@ -3,7 +3,6 @@
 
 pbl_library_sources(
   arch.c
-  cache.c
   context.S
   fpu.c
   interrupts.c

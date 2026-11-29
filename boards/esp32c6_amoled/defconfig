@@ -7,41 +7,31 @@ CONFIG_PLATFORM_ESP32C6=y
 
 CONFIG_UART=y
 
-CONFIG_BACKLIGHT=y
 
-CONFIG_DISPLAY=y
 CONFIG_DISPLAY_CO5300=y
 
-CONFIG_FLASH=y
 CONFIG_FLASH_ESP32C6=y
 
 # Flash is XIP-mapped at 0x42000000 on this part too, so resources are served
 # as direct pointers rather than copied through flash_read_bytes.
 CONFIG_MMAP_RESOURCES=y
 
-CONFIG_BATTERY=y
 
 
 CONFIG_EXTI=y
 
 CONFIG_GPIO=y
 
-CONFIG_RTC=y
 
-CONFIG_RNG=y
 CONFIG_RNG_QEMU=y
 
-CONFIG_TEMPERATURE=y
-CONFIG_TEMPERATURE_ESP32C6=y
 # No vibration motor; notifications chime on the speaker.
-CONFIG_VIBE=y
 CONFIG_VIBE_NONE=y
 
 CONFIG_I2C=y
 
 # ES8311 speaker DAC and ES7210 microphone ADC on I2S0.
 CONFIG_SPEAKER=y
-CONFIG_MIC=y
 
 CONFIG_TOUCH=y
 
@@ -81,12 +71,9 @@ CONFIG_ESP_BT_RUST_CONTROLLER=y
 
 # QMI8658 accelerometer on I2C0. No light sensor driver: the host-build one
 # reports darkness.
-CONFIG_ACCEL=y
 CONFIG_ACCEL_QMI8658=y
-CONFIG_AMBIENT_LIGHT=y
-CONFIG_AMBIENT_LIGHT_POSIX=y
+CONFIG_ALS_SIM=y
 
-CONFIG_INPUT=y
 CONFIG_ESP32C6_LIGHT_SLEEP=y
 CONFIG_ESP32C6_LIGHT_SLEEP_BT=y
 

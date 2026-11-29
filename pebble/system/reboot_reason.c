@@ -9,7 +9,6 @@
 #include <pbl/kernel/types.h>
 #include <pbl/logging/logging.h>
 #include <pbl/mcu/interrupts.h>
-#include <cmsis_core.h>
 
 #if defined(CONFIG_QEMU) || defined(CONFIG_SOC_POSIX) || defined(CONFIG_RISCV)
 extern void RTC_WriteBackupRegister(uint32_t reg_id, uint32_t value);

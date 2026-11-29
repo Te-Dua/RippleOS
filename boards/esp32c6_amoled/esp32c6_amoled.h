@@ -6,7 +6,10 @@
 #include <board_esp32.h>
 
 #include <pbl/device.h>
+#include <pbl/drivers/audio.h>
+#include <pbl/drivers/imu/qmi8658/qmi8658.h>
 #include <pbl/drivers/uart.h>
+#include <pbl/drivers/uart/esp32_usj.h>
 
 #include <pbl/drivers/touch/ft3168/touch_sensor_definitions.h>
 
@@ -25,7 +28,6 @@ typedef struct {
   OutputConfig reset;
 } DisplayPins;
 
-extern const struct pbl_uart *const CONSOLE_UART;
 //! The AXP2101 rails the panel and touch controller run off.
 extern const struct pbl_device esp32c6_panel_rails;
 extern const DisplayPins *const DISPLAY_PINS;
@@ -49,3 +51,13 @@ static const BoardConfigAccel BOARD_CONFIG_ACCEL = {
 static const BoardConfigMag BOARD_CONFIG_MAG = {
   .mag_config = {{0}},
 };
+
+//! Devices the board defines, for its roles.yml.
+extern const struct pbl_uart_esp32_usj esp32c6_usj;
+extern const struct pbl_qmi8658 esp32c6_qmi8658;
+extern const struct pbl_audio esp32c6_speaker;
+extern const struct pbl_audio esp32c6_mic;
+#define ESP32C6_CONSOLE_UART (&esp32c6_usj.uart)
+#define ESP32C6_ACCEL (&esp32c6_qmi8658.accel)
+#define ESP32C6_SPEAKER (&esp32c6_speaker)
+#define ESP32C6_MIC (&esp32c6_mic)

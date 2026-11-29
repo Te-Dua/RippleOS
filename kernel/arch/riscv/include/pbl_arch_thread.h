@@ -11,3 +11,12 @@
 struct pbl_arch_thread {
   uint32_t unused;
 };
+
+struct pbl_thread;
+
+//! Single privilege level: the running thread is always pbl_cur.
+extern struct pbl_thread *pbl_cur;
+
+static inline struct pbl_thread *arch_cur_get(void) {
+  return pbl_cur;
+}
