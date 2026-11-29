@@ -23,6 +23,7 @@
 
 #include <pbl/drivers/timer.h>
 #include <pbl/kernel/time.h>
+#include <pbl/util/math.h>
 #include <pbl_arch_cycle.h>
 #include <string.h>
 
@@ -164,6 +165,7 @@ static void __attribute__((unused)) prv_enable_bbpll(void) {
 #define SYSTIMER_UNIT1_VAL_LO   (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x3C))
 #define SYSTIMER_COMP0_LOAD_REG (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x50))
 #define SYSTIMER_INT_ENA_REG    (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x64))
+#define SYSTIMER_INT_RAW_REG    (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x68))
 #define SYSTIMER_INT_CLR_REG    (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x6C))
 
 /* Interrupt matrix registers */
@@ -207,13 +209,26 @@ static uint32_t prv_cs_read(const struct pbl_clocksource *cs) {
   return (uint32_t)prv_systimer_now();
 }
 
+/* Closest an alarm is set, 10 us. The comparator fires only when the counter
+ * reaches the target, so a target the counter passes before the load takes
+ * effect never fires: the tick stops, and nothing sleeping wakes again. */
+#define SYSTIMER_ALARM_MARGIN 160u
+
 static void prv_ce_set_next(const struct pbl_clockevent *ce, uint32_t delta) {
-  const uint64_t target = prv_systimer_now() + delta;
+  uint64_t target = prv_systimer_now() + PBL_MAX(delta, SYSTIMER_ALARM_MARGIN);
 
   prv_set_target(target);
-  /* The comparator does not fire for a target already behind the counter. */
-  if ((int64_t)(target - prv_systimer_now()) < 16) {
-    prv_set_target(prv_systimer_now() + 16);
+  /* Until the target is still ahead once loaded, or has already fired. */
+  for (;;) {
+    if (SYSTIMER_INT_RAW_REG & (1u << 0)) {
+      break;
+    }
+    const uint64_t now = prv_systimer_now();
+    if ((int64_t)(target - now) > 0) {
+      break;
+    }
+    target = now + SYSTIMER_ALARM_MARGIN;
+    prv_set_target(target);
   }
   SYSTIMER_INT_ENA_REG = (1u << 0);
 }
@@ -239,7 +254,8 @@ static const struct pbl_clocksource s_systimer_cs =
 
 PBL_DEVICE_STATE_DEFINE(s_systimer_ce);
 static const struct pbl_clockevent s_systimer_ce =
-    PBL_CLOCKEVENT_INIT(s_systimer_ce, "systimer", prv_timer_init, nullptr, &s_ce_ops, 16, 1u << 31);
+    PBL_CLOCKEVENT_INIT(s_systimer_ce, "systimer", prv_timer_init, nullptr, &s_ce_ops,
+                        SYSTIMER_ALARM_MARGIN, 1u << 31);
 
 const struct pbl_clocksource *const pbl_system_clocksource = &s_systimer_cs;
 const struct pbl_clockevent *const pbl_system_clockevent = &s_systimer_ce;

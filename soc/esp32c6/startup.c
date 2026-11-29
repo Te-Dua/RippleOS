@@ -24,6 +24,7 @@
 #include <pbl/drivers/timer.h>
 #include <pbl/drivers/watchdog.h>
 #include <pbl/kernel/time.h>
+#include <pbl/util/math.h>
 #include <pbl_arch_cycle.h>
 #include <string.h>
 
@@ -78,7 +79,10 @@
 #define LP_WDT_SWD_WPROTECT    ESP32C6_REG32(ESP32C6_LP_WDT_BASE + 0x0020)
 
 #define LP_WDT_WPROTECT_KEY    0x50D83AA1
-#define LP_WDT_SWD_WPROTECT_KEY 0x8F1D312A
+/* The C3 and S3 unlock the super watchdog with 0x8F1D312A; this part takes the
+ * same key as the RTC watchdog (esp-hal rtc_cntl Swd::set_write_protection).
+ * With the C3 key every write to SWD_CONF was ignored. */
+#define LP_WDT_SWD_WPROTECT_KEY 0x50D83AA1
 #define LP_WDT_SWD_DISABLE     (1u << 30)
 #define LP_WDT_SWD_AUTO_FEED_EN (1u << 18)
 
@@ -170,6 +174,7 @@
 #define SYSTIMER_UNIT1_VAL_LO   (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x4C))
 #define SYSTIMER_COMP0_LOAD_REG (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x50))
 #define SYSTIMER_INT_ENA_REG    (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x64))
+#define SYSTIMER_INT_RAW_REG    (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x68))
 #define SYSTIMER_INT_CLR_REG    (*(volatile uint32_t *)(SYSTIMER_BASE_ADDR + 0x6C))
 
 /* Interrupt matrix and PLIC registers */
@@ -250,19 +255,33 @@ static uint32_t prv_cs_read(const struct pbl_clocksource *cs) {
   return (uint32_t)prv_systimer_now();
 }
 
-static void prv_ce_set_next(const struct pbl_clockevent *ce, uint32_t delta) {
-  uint64_t target = prv_systimer_now() + delta;
+/* Closest an alarm is set, 10 us. The comparator fires only when the counter
+ * reaches the target, so a target the counter passes before the load takes
+ * effect never fires: the tick stops, and nothing sleeping wakes again. */
+#define SYSTIMER_ALARM_MARGIN 160u
 
+static void prv_load_target(uint64_t target) {
   s_event_at = target;
   SYSTIMER_TARGET0_HI_REG = (uint32_t)(target >> 32);
   SYSTIMER_TARGET0_LO_REG = (uint32_t)target;
   SYSTIMER_COMP0_LOAD_REG = 1;
-  /* The comparator does not fire for a target already behind the counter. */
-  if ((int64_t)(target - prv_systimer_now()) < 16) {
-    target = prv_systimer_now() + 16;
-    SYSTIMER_TARGET0_HI_REG = (uint32_t)(target >> 32);
-    SYSTIMER_TARGET0_LO_REG = (uint32_t)target;
-    SYSTIMER_COMP0_LOAD_REG = 1;
+}
+
+static void prv_ce_set_next(const struct pbl_clockevent *ce, uint32_t delta) {
+  uint64_t target = prv_systimer_now() + PBL_MAX(delta, SYSTIMER_ALARM_MARGIN);
+
+  prv_load_target(target);
+  /* Until the target is still ahead once loaded, or has already fired. */
+  for (;;) {
+    if (SYSTIMER_INT_RAW_REG & (1u << 0)) {
+      break;
+    }
+    const uint64_t now = prv_systimer_now();
+    if ((int64_t)(target - now) > 0) {
+      break;
+    }
+    target = now + SYSTIMER_ALARM_MARGIN;
+    prv_load_target(target);
   }
   SYSTIMER_INT_ENA_REG = (1u << 0);
 }
@@ -294,7 +313,8 @@ static const struct pbl_clocksource s_systimer_cs =
 
 PBL_DEVICE_STATE_DEFINE(s_systimer_ce);
 static const struct pbl_clockevent s_systimer_ce =
-    PBL_CLOCKEVENT_INIT(s_systimer_ce, "systimer", prv_timer_init, nullptr, &s_ce_ops, 16, 1u << 31);
+    PBL_CLOCKEVENT_INIT(s_systimer_ce, "systimer", prv_timer_init, nullptr, &s_ce_ops,
+                        SYSTIMER_ALARM_MARGIN, 1u << 31);
 
 const struct pbl_clocksource *const pbl_system_clocksource = &s_systimer_cs;
 const struct pbl_clockevent *const pbl_system_clockevent = &s_systimer_ce;
