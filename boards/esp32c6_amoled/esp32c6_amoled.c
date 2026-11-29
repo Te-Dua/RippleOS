@@ -220,6 +220,16 @@ void board_init(void) {
   }
 }
 
+// Runs with the other devices, once logging and interrupts are up.
+static int prv_board_init(const struct pbl_device *dev) {
+  board_init();
+  return 0;
+}
+
+PBL_DEVICE_STATE_DEFINE(esp32c6_board);
+static const struct pbl_device esp32c6_board = PBL_DEVICE_INIT(esp32c6_board, "board", prv_board_init, nullptr);
+PBL_DEVICE_REGISTER(esp32c6_board, &esp32c6_board);
+
 /* ── CPU clock ──────────────────────────────────────────────────────
  *
  * The C3 does this through SYSTEM_CPU_PER_CONF's CPUPERIOD_SEL and

@@ -129,6 +129,16 @@ void board_init(void) {
   esp32c3_report_boot_diagnostics();
 }
 
+// Runs with the other devices, once logging and interrupts are up.
+static int prv_board_init(const struct pbl_device *dev) {
+  board_init();
+  return 0;
+}
+
+PBL_DEVICE_STATE_DEFINE(esp32c3_board);
+static const struct pbl_device esp32c3_board = PBL_DEVICE_INIT(esp32c3_board, "board", prv_board_init, nullptr);
+PBL_DEVICE_REGISTER(esp32c3_board, &esp32c3_board);
+
 /* Bring-up that has to happen after the scheduler and the launcher's own init
  * are running, called from launcher_main_loop(). It lived inline in the shared
  * kernel event loop, where 138 lines of SYSTIMER, PLL register writes and radio

@@ -136,6 +136,23 @@ bool arch_irq_is_locked(void) {
   return !arch_irqs_enabled();
 }
 
+// The heap is used from interrupts too: hold them off while it is locked.
+static bool s_heap_locked;
+
+void arch_heap_lock(void) {
+  if (arch_irqs_enabled()) {
+    arch_irq_disable();
+    s_heap_locked = true;
+  }
+}
+
+void arch_heap_unlock(void) {
+  if (s_heap_locked) {
+    s_heap_locked = false;
+    arch_irq_enable();
+  }
+}
+
 void arch_switch_request(void) {
   s_switch_pending = 1u;
   if (g_riscv_isr_depth != 0u) {
@@ -209,6 +226,9 @@ uint32_t pbl_riscv_trap_c(uint32_t mcause, uint32_t *ctx) {
 }
 
 // ---- start and idle ---------------------------------------------------------
+
+// The SoC's startup code has set up the CPU before kernel_init() runs.
+void arch_early_init(void) {}
 
 void arch_init(void) {}
 

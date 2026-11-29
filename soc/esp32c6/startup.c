@@ -370,6 +370,15 @@ void __attribute__((noreturn)) prv_esp32c6_exception_handler(void);
 
 /* The kernel's arch backend calls this for any synchronous exception; it
  * overrides the weak stub in kernel/arch/riscv/arch.c, which only spins. */
+// The kernel's C entry, which starts main() in the KernelMain thread.
+void kernel_init(int (*entry)(void));
+
+// The reset path sets up the clocks, flash, BSS and vectors before kernel_init().
+void pbl_soc_early_init(void) {
+  extern void board_early_init(void);
+  board_early_init();
+}
+
 void __attribute__((noreturn)) pbl_riscv_soc_fault(uint32_t mcause_unused) {
   (void)mcause_unused;
   prv_esp32c6_exception_handler();
@@ -806,7 +815,7 @@ static __attribute__((section(".iram.text"), noinline)) void prv_flash_speedup(v
 
   prv_early_puts("[PebbleOS ESP32-C6] entering main()\r\n");
 
-  main();
+  kernel_init(main);
 
   prv_early_puts("[PebbleOS ESP32-C6] main() returned!\r\n");
   while (1) {}
