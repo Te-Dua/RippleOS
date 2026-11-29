@@ -23,7 +23,6 @@ CONFIG_EXTI=y
 CONFIG_GPIO=y
 
 
-CONFIG_RNG_QEMU=y
 
 # No vibration motor.
 CONFIG_VIBE_NONE=y

@@ -24,6 +24,12 @@
 #define GAIN_ADC_STEP_MDB 1000
 #define GAIN_ADC_DEFAULT_MDB 30000
 
+//! The card's state of the stream \a dir, for the gain and mute it holds.
+static const struct pbl_audio_stream_state *prv_stream_state(const struct pbl_audio_dai *dai,
+                                                             enum pbl_audio_dir dir) {
+  return &pbl_audio_dai_card(dai)->state->streams[dir];
+}
+
 struct prv_cursor {
   uint8_t period;
   size_t frame;
@@ -74,10 +80,10 @@ static int prv_dac_volume(int32_t gain_mdb, bool mute) {
 
 static void prv_tx_hook(int16_t *stereo, void *context) {
   const struct pbl_audio *audio = context;
-  const struct pbl_audio_stream *stream = &audio->state->stream;
+  const struct pbl_audio_stream *stream = pbl_audio_stream(audio, PBL_AUDIO_PLAYBACK);
 
   for (size_t i = 0U; i < AUDIO_I2S_BLOCK_FRAMES; i++) {
-    const int16_t *period = pbl_audio_period(audio, s_tx.period);
+    const int16_t *period = pbl_audio_period(audio, PBL_AUDIO_PLAYBACK, s_tx.period);
     int32_t s = period[s_tx.frame * stream->channels];
     if (stream->channels > 1U) {
       s = (s + period[s_tx.frame * stream->channels + 1U]) / 2;
@@ -89,12 +95,13 @@ static void prv_tx_hook(int16_t *stereo, void *context) {
     if (++s_tx.frame == stream->period_frames) {
       s_tx.frame = 0U;
       s_tx.period = (s_tx.period + 1U) % stream->periods;
-      pbl_audio_period_elapsed(audio);
+      pbl_audio_period_elapsed(audio, PBL_AUDIO_PLAYBACK);
     }
   }
 }
 
-static void prv_speaker_get_caps(const struct pbl_audio_dai *dai, struct pbl_audio_caps *caps) {
+static void prv_speaker_get_caps(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir,
+                                 struct pbl_audio_caps *caps) {
   *caps = (struct pbl_audio_caps){
     .rates = PBL_AUDIO_RATE_16000,
     .min_channels = 1U,
@@ -106,7 +113,8 @@ static void prv_speaker_get_caps(const struct pbl_audio_dai *dai, struct pbl_aud
   };
 }
 
-static int prv_speaker_start(const struct pbl_audio_dai *dai, const struct pbl_audio_stream *stream,
+static int prv_speaker_start(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir,
+                             const struct pbl_audio_stream *stream,
                              int32_t gain_mdb, bool mute) {
   s_tx = (struct prv_cursor){0};
   memset(s_hpf, 0, sizeof(s_hpf));
@@ -114,18 +122,19 @@ static int prv_speaker_start(const struct pbl_audio_dai *dai, const struct pbl_a
   return audio_i2s_start(AudioI2SDirTx, prv_tx_hook, (void *)pbl_audio_dai_card(dai)) ? 0 : -EIO;
 }
 
-static int prv_speaker_stop(const struct pbl_audio_dai *dai) {
+static int prv_speaker_stop(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir) {
   audio_i2s_stop(AudioI2SDirTx);
   return 0;
 }
 
-static int prv_speaker_set_gain(const struct pbl_audio_dai *dai, int32_t gain_mdb) {
-  audio_i2s_set_volume(prv_dac_volume(gain_mdb, pbl_audio_dai_card(dai)->state->mute));
+static int prv_speaker_set_gain(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir,
+                                int32_t gain_mdb) {
+  audio_i2s_set_volume(prv_dac_volume(gain_mdb, prv_stream_state(dai, dir)->mute));
   return 0;
 }
 
-static int prv_speaker_set_mute(const struct pbl_audio_dai *dai, bool mute) {
-  audio_i2s_set_volume(prv_dac_volume(pbl_audio_dai_card(dai)->state->gain_mdb, mute));
+static int prv_speaker_set_mute(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir, bool mute) {
+  audio_i2s_set_volume(prv_dac_volume(prv_stream_state(dai, dir)->gain_mdb, mute));
   return 0;
 }
 
@@ -144,10 +153,10 @@ static struct prv_cursor s_rx;
 
 static void prv_rx_hook(const int16_t *stereo, void *context) {
   const struct pbl_audio *audio = context;
-  const struct pbl_audio_stream *stream = &audio->state->stream;
+  const struct pbl_audio_stream *stream = pbl_audio_stream(audio, PBL_AUDIO_CAPTURE);
 
   for (size_t i = 0U; i < AUDIO_I2S_BLOCK_FRAMES; i++) {
-    int16_t *period = pbl_audio_period(audio, s_rx.period);
+    int16_t *period = pbl_audio_period(audio, PBL_AUDIO_CAPTURE, s_rx.period);
     /* The microphone is on the left slot of the ES7210 output. */
     for (uint8_t ch = 0U; ch < stream->channels; ch++) {
       period[s_rx.frame * stream->channels + ch] = stereo[2U * i];
@@ -156,7 +165,7 @@ static void prv_rx_hook(const int16_t *stereo, void *context) {
     if (++s_rx.frame == stream->period_frames) {
       s_rx.frame = 0U;
       s_rx.period = (s_rx.period + 1U) % stream->periods;
-      pbl_audio_period_elapsed(audio);
+      pbl_audio_period_elapsed(audio, PBL_AUDIO_CAPTURE);
     }
   }
 }
@@ -165,7 +174,8 @@ static int prv_adc_gain_db(int32_t gain_mdb, bool mute) {
   return mute ? 0 : (int)(gain_mdb / 1000);
 }
 
-static void prv_mic_get_caps(const struct pbl_audio_dai *dai, struct pbl_audio_caps *caps) {
+static void prv_mic_get_caps(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir,
+                             struct pbl_audio_caps *caps) {
   *caps = (struct pbl_audio_caps){
     .rates = PBL_AUDIO_RATE_16000,
     .min_channels = 1U,
@@ -177,20 +187,22 @@ static void prv_mic_get_caps(const struct pbl_audio_dai *dai, struct pbl_audio_c
   };
 }
 
-static int prv_mic_start(const struct pbl_audio_dai *dai, const struct pbl_audio_stream *stream,
+static int prv_mic_start(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir,
+                         const struct pbl_audio_stream *stream,
                          int32_t gain_mdb, bool mute) {
   s_rx = (struct prv_cursor){0};
   audio_i2s_set_mic_gain(prv_adc_gain_db(gain_mdb, mute));
   return audio_i2s_start(AudioI2SDirRx, prv_rx_hook, (void *)pbl_audio_dai_card(dai)) ? 0 : -EIO;
 }
 
-static int prv_mic_stop(const struct pbl_audio_dai *dai) {
+static int prv_mic_stop(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir) {
   audio_i2s_stop(AudioI2SDirRx);
   return 0;
 }
 
-static int prv_mic_set_gain(const struct pbl_audio_dai *dai, int32_t gain_mdb) {
-  audio_i2s_set_mic_gain(prv_adc_gain_db(gain_mdb, pbl_audio_dai_card(dai)->state->mute));
+static int prv_mic_set_gain(const struct pbl_audio_dai *dai, enum pbl_audio_dir dir,
+                            int32_t gain_mdb) {
+  audio_i2s_set_mic_gain(prv_adc_gain_db(gain_mdb, prv_stream_state(dai, dir)->mute));
   return 0;
 }
 

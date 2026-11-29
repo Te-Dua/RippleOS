@@ -44,4 +44,14 @@ config APP_RAM_4X_SEGMENT_SIZE
 config APP_RAM_4X_RUNTIME_SIZE
     default APP_RAM_ESP32C6_RUNTIME_SIZE
 
+# Nothing here can launch a worker: the boot launch is compiled out on RISC-V,
+# and a store app's worker is ARM code that would need a second interpreter
+# instance the port does not have. Its RAM goes to APP_RAM instead.
+
+config WORKER_RAM_SEGMENT_SIZE
+    default 0
+
+config WORKER_RAM_RUNTIME_SIZE
+    default 0
+
 endif # PLATFORM_ESP32C6

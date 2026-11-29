@@ -14,3 +14,11 @@ static PBL_ALWAYS_INLINE void arch_cpu_idle(void) {
 static PBL_ALWAYS_INLINE void arch_cpu_idle_deep(void) {
   arch_cpu_idle();
 }
+
+// One CPU: nothing sends an event, so the wait ends on an interrupt.
+static PBL_ALWAYS_INLINE void arch_cpu_wait_event_deep(void) {
+  arch_cpu_idle();
+}
+
+static PBL_ALWAYS_INLINE void arch_cpu_send_event(void) {
+}

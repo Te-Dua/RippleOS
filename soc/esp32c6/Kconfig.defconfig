@@ -117,12 +117,4 @@ config APP_RAM_ESP32C6_RUNTIME_SIZE
       point; re-measure on hardware before trusting it, because emery's
       62 KiB left the C3 184 bytes short and every app failed to start.
 
-
-# No worker can run here either; see soc/esp32c3/Kconfig.defconfig.
-config WORKER_RAM_SEGMENT_SIZE
-    default 0
-
-config WORKER_RAM_RUNTIME_SIZE
-    default 0
-
 endif # SOC_ESP32C6

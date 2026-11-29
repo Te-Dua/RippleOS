@@ -3,8 +3,9 @@
 
 config ACCEL_SIM
     bool "Simulator"
-    default y
-    depends on SOC_QEMU_PEBBLE || SOC_POSIX
+    default y if !RISCV
+    # Stand-ins on the RISC-V boards for the hardware they lack.
+    depends on SOC_QEMU_PEBBLE || SOC_POSIX || RISCV
     select KERNEL_SYS_WORKQ_HIGH
     help
       Simulated accelerometer, replaying samples and events fed through

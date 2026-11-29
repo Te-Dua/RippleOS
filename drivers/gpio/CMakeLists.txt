@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: 2026 Core Devices LLC
 # SPDX-License-Identifier: Apache-2.0
 
+pbl_library()
 pbl_library_sources_ifdef(CONFIG_GPIO_ESP32C3 esp32c3.c)
 pbl_library_sources_ifdef(CONFIG_GPIO_ESP32C6 esp32c6.c)
-pbl_library()
 pbl_library_sources(gpio.c)
 pbl_library_sources_ifdef(CONFIG_GPIO_QEMU qemu.c)
 pbl_library_sources_ifdef(CONFIG_GPIO_NRF5 nrf5.c)

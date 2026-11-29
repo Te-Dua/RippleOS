@@ -3,8 +3,9 @@
 
 config AUDIO_SIM_MIC
     bool "Simulated microphone"
-    default y if MIC
-    depends on SOC_QEMU_PEBBLE || SOC_POSIX
+    default y if MIC && !RISCV
+    # A stand-in on the RISC-V boards that have no microphone.
+    depends on SOC_QEMU_PEBBLE || SOC_POSIX || RISCV
     select KERNEL_SYS_WORKQ_HIGH
     help
       Simulated microphone, recording the audio written through its

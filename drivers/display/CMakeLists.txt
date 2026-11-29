@@ -1,10 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Core Devices LLC
 # SPDX-License-Identifier: Apache-2.0
 
+pbl_library()
 pbl_library_sources_ifdef(CONFIG_DISPLAY_GC9A01 gc9a01_esp32c3.c)
 pbl_library_sources_ifdef(CONFIG_DISPLAY_CO5300 co5300_esp32c6.c)
 pbl_library_sources_ifdef(CONFIG_SOC_RISCV qemu_riscv.c)
-pbl_library()
 pbl_library_sources(display.c)
 pbl_library_sources_ifdef(CONFIG_DISPLAY_QEMU qemu.c)
 pbl_library_sources_ifdef(CONFIG_DISPLAY_SDL sdl/display_sdl.c)

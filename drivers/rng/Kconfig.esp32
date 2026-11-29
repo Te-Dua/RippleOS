@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+config RNG_ESP32
+    bool "ESP32-C3 and ESP32-C6"
+    default y
+    depends on SOC_ESP32
+    help
+      Hardware random number generator of the ESP32-C3 and ESP32-C6.

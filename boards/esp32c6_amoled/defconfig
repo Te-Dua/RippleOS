@@ -23,7 +23,6 @@ CONFIG_EXTI=y
 CONFIG_GPIO=y
 
 
-CONFIG_RNG_QEMU=y
 
 # No vibration motor; notifications chime on the speaker.
 CONFIG_VIBE_NONE=y
@@ -72,7 +71,6 @@ CONFIG_ESP_BT_RUST_CONTROLLER=y
 # QMI8658 accelerometer on I2C0. No light sensor driver: the host-build one
 # reports darkness.
 CONFIG_ACCEL_QMI8658=y
-CONFIG_ALS_SIM=y
 
 CONFIG_ESP32C6_LIGHT_SLEEP=y
 CONFIG_ESP32C6_LIGHT_SLEEP_BT=y
@@ -86,3 +84,6 @@ CONFIG_BATTERY_PERCENT_1_STEP=y
 # 30% on a watch that lasts two days.
 CONFIG_BATTERY_WARNING_FIRST_PERCENT=25
 CONFIG_BATTERY_WARNING_SECOND_PERCENT=10
+
+# No light sensor: a fixed simulated level.
+CONFIG_ALS_SIM=y

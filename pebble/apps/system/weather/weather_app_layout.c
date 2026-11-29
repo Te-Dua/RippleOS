@@ -663,8 +663,9 @@ static int prv_split_row(const WeatherAppLayout *layout) {
          WEATHER_APP_LAYOUT_SEPARATOR_Y_ADJUST - 1;
 }
 
-// The page's other offsets are tuned for the one tall rect display
-static_assert(PBL_DISPLAY_WIDTH == 200 && PBL_DISPLAY_HEIGHT == 228,
+// The page's other offsets are tuned for Emery's 200x228; the ESP32-C6's 205x251 takes
+// them as they are, with the spare pixels at the right and bottom.
+static_assert(PBL_DISPLAY_WIDTH >= 200 && PBL_DISPLAY_HEIGHT >= 228,
               "the sidebar page is laid out for a 200x228 display");
 
 // Height of 1 to 3 lines of the description font

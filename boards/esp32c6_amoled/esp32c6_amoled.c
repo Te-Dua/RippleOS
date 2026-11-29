@@ -93,13 +93,13 @@ const BoardConfigButton BOARD_CONFIG_BUTTON = {
  * the pins and the amplifier enable live in drivers/audio/esp32c6_i2s.c. */
 PBL_AUDIO_DAI_STATE_DEFINE(esp32c6_i2s_tx);
 static const struct pbl_audio_dai esp32c6_i2s_tx = PBL_AUDIO_DAI_INIT(
-    esp32c6_i2s_tx, "i2s-tx", nullptr, &pbl_audio_esp32c6_speaker_ops, PBL_AUDIO_PLAYBACK);
+    esp32c6_i2s_tx, "i2s-tx", nullptr, &pbl_audio_esp32c6_speaker_ops);
 PBL_DEVICE_REGISTER(esp32c6_i2s_tx, &esp32c6_i2s_tx.dev);
 PBL_AUDIO_CARD_DEFINE(esp32c6_speaker, "speaker", &esp32c6_i2s_tx, nullptr, nullptr, 0, 0);
 
 PBL_AUDIO_DAI_STATE_DEFINE(esp32c6_i2s_rx);
 static const struct pbl_audio_dai esp32c6_i2s_rx = PBL_AUDIO_DAI_INIT(
-    esp32c6_i2s_rx, "i2s-rx", nullptr, &pbl_audio_esp32c6_mic_ops, PBL_AUDIO_CAPTURE);
+    esp32c6_i2s_rx, "i2s-rx", nullptr, &pbl_audio_esp32c6_mic_ops);
 PBL_DEVICE_REGISTER(esp32c6_i2s_rx, &esp32c6_i2s_rx.dev);
 PBL_AUDIO_CARD_DEFINE(esp32c6_mic, "mic", &esp32c6_i2s_rx, nullptr, nullptr, 0, 0);
 
