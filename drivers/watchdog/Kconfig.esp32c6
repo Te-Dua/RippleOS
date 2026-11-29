@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-License-Identifier: Apache-2.0
+
+config WATCHDOG_ESP32C6
+    bool "ESP32-C6 RTC watchdog"
+    default y
+    depends on SOC_ESP32C6
+    help
+      The LP_WDT of the ESP32-C6, fed by the task watchdog, so a hang resets
+      the watch instead of leaving it unresponsive.

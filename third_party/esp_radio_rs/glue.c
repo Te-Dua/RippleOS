@@ -12,6 +12,7 @@
  * esp32c3_intr_dispatch() once the controller has claimed its line.
  */
 
+#include <pbl/drivers/watchdog.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -655,7 +656,13 @@ static int prv_attach_controller_intr(const char *name, uint32_t source,
  * belongs to the host.
  */
 int esp_ble_controller_start(void) {
-  if (pebble_ble_rs_init() != 0) {
+  const int rs_rc = pebble_ble_rs_init();
+  // esp_hal::init() has just re-armed the super watchdog, see the SoC startup,
+  // and stopped the RTC watchdog the task watchdog feeds.
+  extern void esp32_super_wdt_disable(void);
+  esp32_super_wdt_disable();
+  watchdog_start();
+  if (rs_rc != 0) {
     PBL_LOG_ERR("esp-radio: controller init failed");
     return -1;
   }

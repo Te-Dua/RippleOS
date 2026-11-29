@@ -460,6 +460,15 @@ const char *esp32c3_reset_reason_name(void) {
 
 /* ── Watchdog disabling ──────────────────────────────────────────── */
 
+/* Also called after esp_hal::init(), whose Swd::disable() only turns auto feed
+ * on: it writes the whole register, clearing SWD_DISABLE (bit 30). Auto feed is
+ * bit 31 here. */
+void esp32_super_wdt_disable(void) {
+  RTC_CNTL_SWD_WPROTECT = 0x8F1D312A;
+  RTC_CNTL_SWD_CONF |= (1u << 30) | (1u << 31);
+  RTC_CNTL_SWD_WPROTECT = 0;
+}
+
 static void prv_disable_watchdogs(void) {
   /* TIMG0 WDT: unlock with magic key, then clear enable bit */
   TIMG0_WDTWPROTECT_REG = 0x50D83AA1;
@@ -484,9 +493,7 @@ static void prv_disable_watchdogs(void) {
    * off long enough -- a flash erase, for instance. That reset takes the RTC
    * module with it, so the USB PHY goes too and the board simply vanishes off
    * the bus rather than rebooting visibly. */
-  RTC_CNTL_SWD_WPROTECT = 0x8F1D312A;
-  RTC_CNTL_SWD_CONF |= (1u << 30) | (1u << 31);
-  RTC_CNTL_SWD_WPROTECT = 0;
+  esp32_super_wdt_disable();
 }
 
 /* ── Restart ─────────────────────────────────────────────────────── */

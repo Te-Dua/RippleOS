@@ -193,5 +193,7 @@ const size_t pbl_soc_num_idle_states = PBL_ARRAY_SIZE(pbl_soc_idle_states);
 void dump_current_runtime_stats(void) {}
 void mcu_fpu_cleanup(void) {}
 
+#ifndef CONFIG_WATCHDOG
 struct pbl_mcu_reboot_reason watchdog_clear_reset_flag(void) { return (struct pbl_mcu_reboot_reason){0}; }
+#endif
 

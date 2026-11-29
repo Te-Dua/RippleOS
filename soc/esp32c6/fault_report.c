@@ -204,7 +204,8 @@ void esp32c6_brownout_backoff_wait(void) {
   g_esp32c6_brownout_backoff = true;
   line[23] = '0' + (char)((secs / 10) % 10);
   line[24] = '0' + (char)(secs % 10);
-  dbgserial_putstr(line);
+  extern void rv_puts(const char *s);
+  rv_puts(line);
 
   for (uint32_t i = 0; i < secs * 10; i++) {
     pbl_busy_wait_us(100000);

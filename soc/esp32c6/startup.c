@@ -22,6 +22,7 @@
 #include <stdint.h>
 
 #include <pbl/drivers/timer.h>
+#include <pbl/drivers/watchdog.h>
 #include <pbl/kernel/time.h>
 #include <pbl_arch_cycle.h>
 #include <string.h>
@@ -382,6 +383,10 @@ void pbl_soc_early_init(void) {
 
   extern void board_early_init(void);
   board_early_init();
+
+  // After the brownout back-off, which can wait longer than the timeout.
+  watchdog_init();
+  watchdog_start();
 }
 
 void __attribute__((noreturn)) pbl_riscv_soc_fault(uint32_t mcause_unused) {
@@ -527,6 +532,15 @@ const char *esp32c6_reset_reason_name(void) {
 
 /* ── Watchdog disabling ──────────────────────────────────────────── */
 
+/* Also called after esp_hal::init(), whose Swd::disable() only turns auto feed
+ * on: it writes the whole register, clearing SWD_DISABLE, and leaves the super
+ * watchdog live behind a feed that a long interrupt-off stretch defeats. */
+void esp32_super_wdt_disable(void) {
+  LP_WDT_SWD_WPROTECT = LP_WDT_SWD_WPROTECT_KEY;
+  LP_WDT_SWD_CONF |= LP_WDT_SWD_DISABLE | LP_WDT_SWD_AUTO_FEED_EN;
+  LP_WDT_SWD_WPROTECT = 0;
+}
+
 static void prv_disable_watchdogs(void) {
   /* TIMG0 WDT: unlock with magic key, then clear enable bit */
   TIMG0_WDTWPROTECT_REG = 0x50D83AA1;
@@ -551,9 +565,7 @@ static void prv_disable_watchdogs(void) {
    * interrupts off long enough (a flash erase, say). That reset takes the USB
    * PHY with it, so the board vanishes off the bus rather than rebooting
    * visibly. */
-  LP_WDT_SWD_WPROTECT = LP_WDT_SWD_WPROTECT_KEY;
-  LP_WDT_SWD_CONF |= LP_WDT_SWD_DISABLE | LP_WDT_SWD_AUTO_FEED_EN;
-  LP_WDT_SWD_WPROTECT = 0;
+  esp32_super_wdt_disable();
 }
 
 /* ── Restart ─────────────────────────────────────────────────────── */

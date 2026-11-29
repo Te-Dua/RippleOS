@@ -36,5 +36,6 @@ config WATCHDOG_RUNS_WHILE_HALTED
 rsource "Kconfig.sf32lb"
 rsource "Kconfig.stm32_iwdg"
 rsource "Kconfig.qemu"
+rsource "Kconfig.esp32c6"
 
 endif # WATCHDOG
