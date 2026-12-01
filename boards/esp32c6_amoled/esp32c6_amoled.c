@@ -31,6 +31,7 @@
 #include <pbl/drivers/imu/qmi8658/qmi8658.h>
 #include <pbl/logging/logging.h>
 #include "esp32c6_intr.h"
+#include "esp32c6_sleep.h"
 #include "kernel/fault_handling.h"
 #include "pbl/services/bluetooth/bluetooth_ctl.h"
 #include "pbl/services/light.h"
@@ -332,26 +333,24 @@ static void prv_vbus_poll_cb(void *data) {
   }
 }
 
-/* Called from the idle thread with interrupts masked, so it only reads.
- * *bt says the controller is asleep rather than off. */
-bool esp32c6_light_sleep_allowed(bool *bt) {
+Esp32c6SleepBlock esp32c6_light_sleep_blocker(bool *bt) {
   if (!s_boot_grace_over) {
-    return false;
+    return Esp32c6SleepBlockedBootGrace;
   }
 #ifndef CONFIG_ESP32C6_LIGHT_SLEEP_ON_USB
   if (s_vbus_present) {
-    return false;
+    return Esp32c6SleepBlockedUsb;
   }
 #endif
   *bt = bt_ctl_is_bluetooth_running();
   if (!*bt) {
-    return true;
+    return Esp32c6SleepAllowed;
   }
 #ifdef CONFIG_ESP32C6_LIGHT_SLEEP_BT
   extern bool pebble_ble_controller_asleep(void);
-  return pebble_ble_controller_asleep();
+  return pebble_ble_controller_asleep() ? Esp32c6SleepAllowed : Esp32c6SleepBlockedBtAwake;
 #else
-  return false;
+  return Esp32c6SleepBlockedBtAwake;
 #endif
 }
 #endif

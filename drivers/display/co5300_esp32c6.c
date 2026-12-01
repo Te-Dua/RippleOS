@@ -653,6 +653,7 @@ void co5300_set_brightness(uint8_t brightness) {
       prv_cmd(DCS_DISPOFF, NULL, 0);
       prv_cmd(DCS_SLPIN, NULL, 0);
       s_panel_asleep = true;
+      esp32c6_power_stats_screen(false);
       /* Nothing is sent to a sleeping panel, so light sleep is free to run. */
       esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, false);
     }
@@ -662,6 +663,7 @@ void co5300_set_brightness(uint8_t brightness) {
   if (s_panel_asleep) {
     esp32c6_sleep_inhibit(Esp32c6SleepInhibitDisplay, true);
     s_panel_asleep = false;
+    esp32c6_power_stats_screen(true);
     prv_panel_wake(0);
     const GBitmap frame = compositor_get_framebuffer_as_bitmap();
     prv_stream_rows(frame.addr, frame.row_size_bytes, 0, PBL_DISPLAY_HEIGHT - 1);
