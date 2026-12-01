@@ -48,6 +48,21 @@ typedef struct {
 
 extern Esp32c3ResetHistory g_esp32c6_reset_history;
 
+//! What is known about each reset in the history, at the same index: the
+//! reason the firmware gave, or where the watchdog found the CPU stuck.
+typedef struct {
+  uint8_t cause;
+  uint8_t reboot_code;  //!< RebootReasonCode, or the fault's code
+  uint8_t isr_depth;    //!< From the watchdog: 0 none, 1 thread, more an ISR
+  uint8_t reserved;
+  uint32_t pc;
+  uint32_t lr;
+  uint32_t uptime_s;    //!< How long the previous boot had run, if known
+  char thread[12];
+} Esp32c6ResetDetail;
+
+extern Esp32c6ResetDetail g_esp32c6_reset_detail[ESP32C6_RESET_HISTORY_LEN];
+
 //! Appends `cause` to the ring. Called once per boot from main().
 void esp32c6_record_reset_cause(uint32_t cause);
 

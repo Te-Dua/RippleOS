@@ -3,28 +3,43 @@
 
 /*
  * ESP32-C6 RTC watchdog (LP_WDT), fed by the task watchdog. Its first stage
- * resets the whole system. It pauses in light sleep, which only ends on a
+ * interrupts, to record where the CPU is stuck, and its second resets the
+ * whole system a moment later. It pauses in light sleep, which only ends on a
  * timer the kernel set, so a sleep cannot outlast it.
  *
  * Field positions are from the PAC's lp_wdt/wdtconfig0 and wdtfeed.
  */
 
 #include <stdint.h>
+#include <string.h>
 
 #include <pbl/drivers/watchdog.h>
+#include <pbl/drivers/watchdog/esp32c6.h>
+#include <pbl/kernel/section.h>
+#include <pbl/kernel/thread.h>
+#include <pbl/kernel/time.h>
+
+#include "esp32c6_intr.h"
 
 #define LP_WDT_BASE        0x600B1C00u
 #define LP_WDT_WDTCONFIG0  (*(volatile uint32_t *)(LP_WDT_BASE + 0x00))
 #define LP_WDT_WDTCONFIG1  (*(volatile uint32_t *)(LP_WDT_BASE + 0x04))
+#define LP_WDT_WDTCONFIG2  (*(volatile uint32_t *)(LP_WDT_BASE + 0x08))
 #define LP_WDT_WDTFEED     (*(volatile uint32_t *)(LP_WDT_BASE + 0x14))
 #define LP_WDT_WDTWPROTECT (*(volatile uint32_t *)(LP_WDT_BASE + 0x18))
+#define LP_WDT_INT_ENA     (*(volatile uint32_t *)(LP_WDT_BASE + 0x2C))
+#define LP_WDT_INT_CLR     (*(volatile uint32_t *)(LP_WDT_BASE + 0x30))
+#define INT_WDT            (1u << 31)
+#define LP_WDT_INTR_SOURCE 18
 
 #define WPROTECT_KEY        0x50D83AA1u
 #define CONFIG0_EN          (1u << 31)
 #define CONFIG0_STG0_SHIFT  28
+#define CONFIG0_STG1_SHIFT  25
 #define CONFIG0_CPU_LEN_SHIFT 16
 #define CONFIG0_SYS_LEN_SHIFT 13
 #define CONFIG0_PAUSE_IN_SLP (1u << 9)
+#define STG_INTERRUPT       1u
 #define STG_RESET_SYSTEM    4u
 #define FEED                (1u << 31)
 
@@ -63,8 +78,39 @@ static void prv_unlocked(uint32_t config0) {
   LP_WDT_WDTCONFIG0 = 0;
   if (config0 != 0) {
     LP_WDT_WDTCONFIG1 = prv_hold_cycles();
+    // Long enough for the first stage's record, short next to the timeout
+    LP_WDT_WDTCONFIG2 = prv_hold_cycles() / 16u;
     LP_WDT_WDTCONFIG0 = config0;
   }
+  LP_WDT_WDTWPROTECT = 0;
+}
+
+struct esp32c6_hang g_esp32c6_hang PBL_SECTION(".noinit");
+
+extern uint32_t *g_riscv_trap_ctx;
+extern uint32_t g_riscv_isr_depth;
+
+//! The first stage: whatever this interrupted is what hung. The second stage
+//! resets without feeding, so nothing here has to.
+static void prv_stage0_isr(void *arg) {
+  const uint32_t *ctx = g_riscv_trap_ctx;
+  const struct pbl_thread *cur = pbl_thread_current();
+
+  g_esp32c6_hang = (struct esp32c6_hang){
+    .magic = ESP32C6_HANG_MAGIC,
+    .pc = ctx[1],
+    .ra = ctx[2],
+    .sp = (uint32_t)(uintptr_t)ctx,
+    .isr_depth = g_riscv_isr_depth,
+    .uptime_s = (uint32_t)(pbl_uptime_ms() / 1000u),
+  };
+  if (cur != nullptr) {
+    memcpy(g_esp32c6_hang.thread, pbl_thread_name(cur), sizeof(g_esp32c6_hang.thread) - 1u);
+  }
+
+  LP_WDT_WDTWPROTECT = WPROTECT_KEY;
+  LP_WDT_INT_ENA &= ~INT_WDT;
+  LP_WDT_INT_CLR = INT_WDT;
   LP_WDT_WDTWPROTECT = 0;
 }
 
@@ -72,8 +118,19 @@ void watchdog_init(void) {
 }
 
 void watchdog_start(void) {
-  prv_unlocked(CONFIG0_EN | CONFIG0_PAUSE_IN_SLP | (STG_RESET_SYSTEM << CONFIG0_STG0_SHIFT) |
+  static bool s_line;
+  if (!s_line) {
+    s_line = esp32c6_intr_alloc(LP_WDT_INTR_SOURCE, 15, false, prv_stage0_isr, nullptr,
+                                nullptr) == 0;
+  }
+  prv_unlocked(CONFIG0_EN | CONFIG0_PAUSE_IN_SLP |
+               ((s_line ? STG_INTERRUPT : STG_RESET_SYSTEM) << CONFIG0_STG0_SHIFT) |
+               ((s_line ? STG_RESET_SYSTEM : 0u) << CONFIG0_STG1_SHIFT) |
                (7u << CONFIG0_CPU_LEN_SHIFT) | (7u << CONFIG0_SYS_LEN_SHIFT));
+  LP_WDT_WDTWPROTECT = WPROTECT_KEY;
+  LP_WDT_INT_CLR = INT_WDT;
+  LP_WDT_INT_ENA |= s_line ? INT_WDT : 0u;
+  LP_WDT_WDTWPROTECT = 0;
 }
 
 void watchdog_stop(void) {

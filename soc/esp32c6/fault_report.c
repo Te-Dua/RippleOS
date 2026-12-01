@@ -19,8 +19,15 @@
 #include "system/reboot_reason.h"
 #include <pbl/kernel/compiler.h>
 
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
+
+#include <pbl/drivers/watchdog/esp32c6.h>
+#ifdef CONFIG_SHELL
+#include <pbl/shell/shell.h>
+#endif
 
 /* Carried across the reboot in .noinit, which startup's bss memset does not
  * touch. main() reports and clears it. This is the only way to find out what
@@ -35,6 +42,43 @@ Esp32c3FaultReport g_esp32c6_fault_sticky PBL_SECTION(".noinit");
 #define ESP32C6_RESET_HISTORY_MAGIC 0x9E5E7A1U
 
 Esp32c3ResetHistory g_esp32c6_reset_history PBL_SECTION(".noinit");
+
+Esp32c6ResetDetail g_esp32c6_reset_detail[ESP32C6_RESET_HISTORY_LEN] PBL_SECTION(".noinit");
+
+//! Fills in this boot's entry from whichever record the last one left: the
+//! watchdog's, a fault's, or the reason the firmware gave for restarting.
+//! Before those are reported, which clears them.
+static void prv_record_reset_detail(void) {
+  if (g_esp32c6_reset_history.magic != ESP32C6_RESET_HISTORY_MAGIC ||
+      g_esp32c6_reset_history.count == 0) {
+    return;
+  }
+  const uint32_t n = g_esp32c6_reset_history.count - 1;
+  Esp32c6ResetDetail *d = &g_esp32c6_reset_detail[n % ESP32C6_RESET_HISTORY_LEN];
+  *d = (Esp32c6ResetDetail){.cause = g_esp32c6_reset_history.cause[n % ESP32C6_RESET_HISTORY_LEN]};
+
+  RebootReason reason;
+  reboot_reason_get(&reason);
+  d->reboot_code = reason.code;
+  if (reason.code == RebootReasonCode_Watchdog) {
+    d->pc = reason.watchdog.stuck_task_pc;
+    d->lr = reason.watchdog.stuck_task_lr;
+  } else {
+    d->lr = reason.extra.value;
+  }
+  if (g_esp32c6_fault_report.magic == ESP32C6_FAULT_REPORT_MAGIC) {
+    d->reboot_code = (uint8_t)g_esp32c6_fault_report.reason_code;
+    d->lr = g_esp32c6_fault_report.lr;
+  }
+  if (g_esp32c6_hang.magic == ESP32C6_HANG_MAGIC) {
+    d->isr_depth = (uint8_t)g_esp32c6_hang.isr_depth;
+    d->pc = g_esp32c6_hang.pc;
+    d->lr = g_esp32c6_hang.ra;
+    d->uptime_s = g_esp32c6_hang.uptime_s;
+    memcpy(d->thread, g_esp32c6_hang.thread, sizeof(d->thread) - 1);
+    g_esp32c6_hang.magic = 0;
+  }
+}
 
 void esp32c6_record_reset_cause(uint32_t cause) {
   if (g_esp32c6_reset_history.magic != ESP32C6_RESET_HISTORY_MAGIC) {
@@ -219,6 +263,7 @@ void esp32c6_report_boot_diagnostics(void) {
   extern uint32_t g_esp32c6_reset_cause;
 
   esp32c6_record_reset_cause(g_esp32c6_reset_cause);
+  prv_record_reset_detail();
   esp32c6_report_last_fault();
   esp32c6_report_reset_history();
   esp32c6_report_reboot_reason();
@@ -226,3 +271,44 @@ void esp32c6_report_boot_diagnostics(void) {
   // being drained, so the interpreter's heartbeat never reaches a host. Its breadcrumb does.
   arm_interp_report_last_crumb();
 }
+
+#ifdef CONFIG_SHELL
+static const char *prv_cause_name(uint8_t cause) {
+  switch (cause) {
+    case 0x01: return "power on";
+    case 0x03: return "software";
+    case 0x0c: return "software cpu";
+    case 0x0f: return "brownout";
+    case 0x10: return "rtc watchdog";
+    case 0x12: return "super watchdog";
+    case 0x15: return "usb host";
+    default:   return "";
+  }
+}
+
+static int prv_cmd_resets(const struct pbl_shell *sh, size_t argc, char **argv) {
+  if (g_esp32c6_reset_history.magic != ESP32C6_RESET_HISTORY_MAGIC) {
+    return 0;
+  }
+  const uint32_t total = g_esp32c6_reset_history.count;
+  const uint32_t shown = total < ESP32C6_RESET_HISTORY_LEN ? total : ESP32C6_RESET_HISTORY_LEN;
+
+  pbl_shell_print(sh, "newest first; code is the RebootReasonCode, 16 watchdog, 17 assert, "
+                      "19 hard fault, 23 event queue, 25 out of memory");
+  for (uint32_t i = 0; i < shown; i++) {
+    const uint32_t n = total - 1 - i;
+    const Esp32c6ResetDetail *d = &g_esp32c6_reset_detail[n % ESP32C6_RESET_HISTORY_LEN];
+    pbl_shell_print(sh, "#%" PRIu32 " 0x%02x %-14s code %2u pc 0x%08" PRIx32 " lr 0x%08" PRIx32, n,
+                    d->cause, prv_cause_name(d->cause), d->reboot_code, d->pc, d->lr);
+    if (d->isr_depth != 0) {
+      pbl_shell_print(sh, "    hung in %s%.*s after %" PRIu32 " s up",
+                      d->isr_depth > 1 ? "an interrupt over " : "", (int)sizeof(d->thread),
+                      d->thread, d->uptime_s);
+    }
+  }
+  return 0;
+}
+
+PBL_SHELL_SUBCMD_ADD(sub_sys, resets, nullptr, "Recent resets and where each came from",
+                     prv_cmd_resets, 0, 0);
+#endif

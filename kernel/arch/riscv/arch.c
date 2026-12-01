@@ -176,10 +176,13 @@ void arch_switch_request(void) {
 //!
 //! The frame is passed in rather than recovered here: inside this function sp
 //! is its own stack frame, not the saved context.
+//! The newest trap's saved context, for a handler that wants to know what it
+//! interrupted: the watchdog's first stage, recording where a hang is.
+uint32_t *g_riscv_trap_ctx;
+
 uint32_t pbl_riscv_trap_c(uint32_t mcause, uint32_t *ctx) {
   g_riscv_isr_depth++;
-
-  (void)ctx;
+  g_riscv_trap_ctx = ctx;
 
   if ((mcause & MCAUSE_INTERRUPT) != 0u) {
     pbl_riscv_soc_irq(mcause & MCAUSE_CODE);
