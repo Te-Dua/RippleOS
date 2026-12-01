@@ -3,6 +3,7 @@
 
 #include "kernel.h"
 
+#include <pbl/kernel/power_stats.h>
 #include <pbl/kernel/timer.h>
 #include <pbl/util/misc.h>
 
@@ -47,11 +48,13 @@ void timeout_expire(void) {
     s_timeouts = to->next;
     to->active = false;
     if (to->thread != nullptr) {
+      pbl_power_stats_wake(PBL_POWER_STATS_TIMEOUT, to->thread);
       sched_timed_out(to->thread);
       arch_irq_unlock(key);
     } else {
       struct pbl_timer *timer = PBL_CONTAINER_OF(to, struct pbl_timer, timeout);
       arch_irq_unlock(key);
+      pbl_power_stats_wake(PBL_POWER_STATS_TIMER, (const void *)timer->fn);
       timer->fn(timer);
     }
   }

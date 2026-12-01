@@ -15,6 +15,7 @@
 #include <kernel.h>
 #include "context.h"
 #include "pbl/kernel/idle.h"
+#include "pbl/kernel/power_stats.h"
 
 // mstatus bits.
 #define MSTATUS_MIE (1u << 3)
@@ -209,6 +210,7 @@ uint32_t pbl_riscv_trap_c(uint32_t mcause, uint32_t *ctx) {
   s_switch_pending = 0u;
 
   struct pbl_thread *next = sched_next;
+  pbl_power_stats_switch(pbl_cur, next);
   arch_cur_set(next);
   uintptr_t sp = (uintptr_t)next->backend.sp;
   // A thread's saved stack pointer must land inside the stack it was given.

@@ -31,6 +31,7 @@ pbl_library_sources(
   work.c
 )
 pbl_library_sources_ifdef(CONFIG_CPU_IDLE idle.c)
+pbl_library_sources_ifdef(CONFIG_KERNEL_POWER_STATS power_stats.c)
 if(CONFIG_CPU_IDLE)
   pbl_iterable_section(idle_hooks)
   pbl_iterable_section(idle_late RAMFUNC)

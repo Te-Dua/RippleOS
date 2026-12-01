@@ -5,6 +5,7 @@
 
 #include <string.h>
 
+#include <pbl/kernel/power_stats.h>
 #include <pbl/kernel/work.h>
 #include <pbl/mcu/fpu.h>
 #include <pbl/util/misc.h>
@@ -161,6 +162,7 @@ void pbl_workq_thread(void *arg) {
     }
 
     // The function may have freed the item: only compare its address from here on.
+    pbl_power_stats_wake(PBL_POWER_STATS_WORK, (const void *)fn);
     fn(work);
     // Or the next items pay for stacking the FPU registers on every context switch.
     mcu_fpu_cleanup();

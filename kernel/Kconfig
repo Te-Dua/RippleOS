@@ -18,6 +18,14 @@ config CPU_IDLE
       interrupt a tick at a time, which is enough where power does not
       matter, e.g. a bootloader.
 
+config KERNEL_POWER_STATS
+    bool "Power statistics"
+    depends on SHELL && RISCV
+    help
+      Run time per thread and a count of every timer, work item and
+      thread timeout that fires, since boot, printed by the `power stats`
+      shell command. For finding what keeps the CPU awake on battery.
+
 config KERNEL_MAIN_STACK_SIZE
     int "Main thread stack size in bytes"
     default 1024
