@@ -261,8 +261,10 @@ const struct pbl_clocksource *const pbl_system_clocksource = &s_systimer_cs;
 const struct pbl_clockevent *const pbl_system_clockevent = &s_systimer_ce;
 
 void esp32c3_systimer_isr(void) {
-  SYSTIMER_INT_CLR_REG = (1u << 0);
+  /* The line's latched edge first, or an alarm that fires in between loses
+   * its edge and the tick stops for good. */
   CPU_INT_CLEAR_REG = (1u << SYSTIMER_CPU_INT_LINE);
+  SYSTIMER_INT_CLR_REG = (1u << 0);
   pbl_clockevent_handler(&s_systimer_ce);
 }
 

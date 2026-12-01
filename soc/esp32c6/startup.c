@@ -320,8 +320,11 @@ const struct pbl_clocksource *const pbl_system_clocksource = &s_systimer_cs;
 const struct pbl_clockevent *const pbl_system_clockevent = &s_systimer_ce;
 
 void esp32c6_systimer_isr(void) {
-  SYSTIMER_INT_CLR_REG = (1u << 0);
+  /* The line's latched edge first: an alarm that fires after the source is
+   * cleared then leaves an edge behind. The other order can wipe that edge,
+   * and INT_RAW, left set, never rises again, so the tick stops for good. */
   CPU_INT_CLEAR_PULSE(SYSTIMER_CPU_INT_LINE);
+  SYSTIMER_INT_CLR_REG = (1u << 0);
   pbl_clockevent_handler(&s_systimer_ce);
 }
 
