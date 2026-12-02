@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 #include <pbl/drivers/accel.h>
+#include <pbl/drivers/exti.h>
 #include <pbl/drivers/i2c.h>
 #include <pbl/kernel/work.h>
 
@@ -15,7 +16,9 @@
  * @brief QST QMI8658 accelerometer, on I2C.
  *
  * Only the accelerometer is used. Samples are batched in the sensor's FIFO
- * and collected from a timer rather than an interrupt.
+ * and collected from a timer. With only the gesture detectors listening and
+ * an interrupt pin wired, the timer runs only while wake-on-motion says the
+ * watch is moving.
  * @{
  */
 
@@ -49,6 +52,16 @@ typedef struct QMI8658State {
   uint64_t face_away_ticks;
   /** A raise has been reported and the watch has not faced away since. */
   bool raised;
+  /** Wake-on-motion is used, and the FIFO is read only while moving. */
+  bool wom;
+  /** The part is in wake-on-motion mode, which takes no samples. */
+  bool wom_armed;
+  /** Samples still to drop after leaving wake-on-motion. */
+  uint8_t settle_samples;
+  /** Uptime, in ticks, until which the watch counts as moving. */
+  uint64_t moving_until;
+  /** Wake-on-motion interrupts, for debugging. */
+  uint32_t num_wom;
   /** Timer collecting the FIFO. */
   struct pbl_delayed_work poll_work;
   pbl_tick_t poll_period;
@@ -72,6 +85,8 @@ struct pbl_qmi8658 {
   uint8_t axis_map[3];
   /** Direction of each watch axis: 1 or -1. */
   int8_t axis_dir[3];
+  /** INT1, for wake-on-motion; NULL to poll the FIFO all the time. */
+  const ExtiConfig *int1;
 };
 
 /** @brief QMI8658 accelerometer operations. */
@@ -83,7 +98,7 @@ extern const struct pbl_accel_ops pbl_qmi8658_ops;
  * @param sym Symbol of the instance.
  * @param _bus I2C bus.
  * @param _addr 7-bit I2C address: 0x6B with SA0 high, 0x6A with it low.
- * @param ... Further initializers: axis_map and axis_dir.
+ * @param ... Further initializers: axis_map, axis_dir and int1.
  */
 #define PBL_QMI8658_DEFINE(sym, _bus, _addr, ...)                            \
   PBL_ACCEL_STATE_DEFINE(sym);                                               \

@@ -430,9 +430,15 @@ void board_launcher_post_init(void) {
 /* Measured on the board: with 12 o'clock up the sensor's X reads +1 g, with
  * 3 o'clock up its Y reads -1 g, and face up its Z reads +1 g. Pebble reports
  * the gravity vector (face up is z = -1000), hence the signs. */
+static const ExtiConfig s_qmi8658_int1 = {
+  .gpio_pin = 16,
+  .pull = GPIO_PuPd_DOWN,
+};
+
 PBL_QMI8658_DEFINE(esp32c6_qmi8658, &s_i2c0.bus, 0x6B,
                    .axis_map = {[AXIS_X] = 1, [AXIS_Y] = 0, [AXIS_Z] = 2},
-                   .axis_dir = {[AXIS_X] = 1, [AXIS_Y] = -1, [AXIS_Z] = -1});
+                   .axis_dir = {[AXIS_X] = 1, [AXIS_Y] = -1, [AXIS_Z] = -1},
+                   .int1 = &s_qmi8658_int1);
 
 
 

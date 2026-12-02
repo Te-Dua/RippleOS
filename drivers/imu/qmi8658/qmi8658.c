@@ -29,7 +29,9 @@ static const struct pbl_qmi8658 *s_dev;
 //   rates), so 25 Hz subscribers get 31.25 Hz and the accel service decimates.
 // - The FIFO is collected from a repeating timer, not the INT pins: the cadence
 //   is the same, and nothing depends on which pin the FIFO watermark is routed
-//   to.
+//   to. The exception is gestures alone with INT1 wired: then the part waits in
+//   wake-on-motion mode, which takes no samples, and toggles INT1 when the
+//   watch moves. Normal sampling resumes from then until the samples go still.
 // - The I2C controller reads at most 32 bytes per transfer, so the FIFO is read
 //   in chunks. Reads of FIFO_DATA do not advance the register address, so each
 //   chunk continues where the last stopped.
@@ -61,12 +63,15 @@ static const struct pbl_qmi8658 *s_dev;
 #define QMI8658_CTRL2         0x03U
 #define QMI8658_CTRL7         0x08U
 #define QMI8658_CTRL9         0x0AU
+#define QMI8658_CAL1_L        0x0BU
+#define QMI8658_CAL1_H        0x0CU
 #define QMI8658_FIFO_WTM_TH   0x13U
 #define QMI8658_FIFO_CTRL     0x14U
 #define QMI8658_FIFO_SMPL_CNT 0x15U
 #define QMI8658_FIFO_DATA     0x17U
 #define QMI8658_STATUSINT     0x2DU
 #define QMI8658_STATUS0       0x2EU
+#define QMI8658_STATUS1       0x2FU
 #define QMI8658_AX_L          0x35U
 #define QMI8658_RST_RESULT    0x4DU
 #define QMI8658_RESET         0x60U
@@ -80,6 +85,7 @@ static const struct pbl_qmi8658 *s_dev;
 
 // CTRL1 fields: register auto-increment; little-endian is the reset default
 #define QMI8658_CTRL1_ADDR_AI 0x40U
+#define QMI8658_CTRL1_INT1_EN 0x08U
 
 // CTRL2 fields
 #define QMI8658_CTRL2_FS_SHIFT 4U
@@ -99,6 +105,13 @@ static const struct pbl_qmi8658 *s_dev;
 #define QMI8658_CMD_ACK      0x00U
 #define QMI8658_CMD_RST_FIFO 0x04U
 #define QMI8658_CMD_REQ_FIFO 0x05U
+#define QMI8658_CMD_WOM      0x08U
+
+// Wake-on-motion: CAL1_L is the threshold in mg, 0 for off; CAL1_H picks
+// INT1 (bit 6 clear), its level at rest (bit 7) and the samples ignored after
+// arming (bits 5:0).
+#define QMI8658_WOM_INT1     0x00U
+#define QMI8658_WOM_BLANKING 0x04U
 
 // STATUSINT fields
 #define QMI8658_STATUSINT_CMD_DONE 0x80U
@@ -218,6 +231,14 @@ static uint64_t prv_get_curr_system_time_us(void) {
 #define RAISE_STEADY_SAMPLES 4U
 #define RAISE_WINDOW_MS      1500U
 
+//! Wake-on-motion's threshold, and how long the FIFO is read after the last
+//! motion. Smaller than a shake, so a raise wakes the detectors too.
+#define WOM_THRESHOLD_MG 200U
+#define MOVING_MG        150
+#define MOVING_MS        3000U
+//! Samples dropped after leaving wake-on-motion: the first two read full scale.
+#define WOM_SETTLE_SAMPLES 3U
+
 static void prv_report_gesture(enum pbl_accel_event_type type, IMUCoordinateAxis axis,
                                int32_t direction) {
   pbl_accel_report_event(&s_dev->accel, &(const struct pbl_accel_event){
@@ -232,6 +253,10 @@ static void prv_detect_gestures(const uint8_t *buf, uint16_t num_samples) {
   const uint64_t now = pbl_uptime_ticks();
 
   for (uint16_t i = 0U; i < num_samples; i++) {
+    if (state->settle_samples > 0U) {
+      state->settle_samples--;
+      continue;
+    }
     const uint8_t *raw = &buf[i * QMI8658_SAMPLE_SIZE_BYTES];
     const int16_t mg[3] = {
       prv_axis_raw_mg(AXIS_X, raw), prv_axis_raw_mg(AXIS_Y, raw), prv_axis_raw_mg(AXIS_Z, raw)
@@ -253,6 +278,10 @@ static void prv_detect_gestures(const uint8_t *buf, uint16_t num_samples) {
     memcpy(state->last_mg, mg, sizeof(mg));
     const bool had_last = state->have_last;
     state->have_last = true;
+
+    if (had_last && delta_max >= MOVING_MG) {
+      state->moving_until = now + pbl_ms_to_ticks(MOVING_MS);
+    }
 
     if (had_last && delta_max >= state->shake_threshold_mg && now >= state->shake_quiet_until) {
       state->shake_quiet_until = now + pbl_ms_to_ticks(SHAKE_QUIET_MS);
@@ -323,7 +352,10 @@ static void prv_collect_fifo(void) {
   const uint16_t samples = (uint16_t)PBL_MIN(bytes / QMI8658_SAMPLE_SIZE_BYTES, QMI8658_FIFO_SAMPLES);
   if (cnt[1] & QMI8658_FIFO_STATUS_OVERFLOW) {
     s_dev->state->num_overflows++;
-    PBL_LOG_WRN("FIFO overflowed");
+    // Waiting for motion, the FIFO is left to overflow and keeps the newest
+    if (s_dev->state->num_samples > 0U) {
+      PBL_LOG_WRN("FIFO overflowed");
+    }
   }
   if (samples == 0U) {
     return;
@@ -364,11 +396,103 @@ static bool prv_streaming(void) {
   return s_dev->state->num_samples > 0U || s_dev->state->gestures;
 }
 
+//! Whether the FIFO is read on the timer: for subscribers always, for gestures only while
+//! moving when wake-on-motion can say when that starts.
+static bool prv_polling(void) {
+  const QMI8658State *state = s_dev->state;
+  return state->num_samples > 0U ||
+         (state->gestures && (!state->wom || pbl_uptime_ticks() < state->moving_until));
+}
+
+static bool prv_set_accel_enabled(bool on);
+static bool prv_configure_odr(uint32_t interval_us);
+static bool prv_configure_fifo(uint16_t num_samples);
+static uint32_t prv_effective_interval_us(void);
+static uint16_t prv_effective_fifo_samples(void);
+
+//! Enters or leaves wake-on-motion mode. Leaving it restores normal sampling.
+static bool prv_wom_configure(bool on) {
+  const uint8_t ctrl1 = QMI8658_CTRL1_ADDR_AI | (on ? QMI8658_CTRL1_INT1_EN : 0U);
+
+  // Written with the accelerometer off
+  if (!prv_set_accel_enabled(false) || !prv_write(QMI8658_CAL1_L, on ? WOM_THRESHOLD_MG : 0U) ||
+      !prv_write(QMI8658_CAL1_H, on ? (QMI8658_WOM_INT1 | QMI8658_WOM_BLANKING) : 0U) ||
+      !prv_ctrl9(QMI8658_CMD_WOM) || !prv_write(QMI8658_CTRL1, ctrl1)) {
+    return false;
+  }
+  if (on) {
+    return prv_set_accel_enabled(true);
+  }
+  return prv_configure_odr(prv_effective_interval_us()) &&
+         prv_configure_fifo(prv_effective_fifo_samples());
+}
+
+//! Waits in wake-on-motion mode rather than polling.
+static void prv_wom_wait(void) {
+  QMI8658State *state = s_dev->state;
+  uint8_t status;
+
+  if (!state->wom_armed) {
+    if (!prv_wom_configure(true)) {
+      PBL_LOG_ERR("Could not arm wake-on-motion; polling instead");
+      state->wom = false;
+      (void)prv_wom_configure(false);
+      pbl_delayed_work_schedule_next(&state->poll_work, state->poll_period);
+      return;
+    }
+    state->wom_armed = true;
+  }
+  (void)prv_read(QMI8658_STATUS1, &status, 1);
+  exti_enable(*s_dev->int1);
+}
+
+//! Leaves wake-on-motion mode to take samples again.
+static void prv_wom_leave(void) {
+  QMI8658State *state = s_dev->state;
+
+  if (!state->wom_armed) {
+    return;
+  }
+  state->wom_armed = false;
+  // The next samples follow a gap, not the last one read
+  state->have_last = false;
+  state->settle_samples = WOM_SETTLE_SAMPLES;
+  // The watch was last seen facing away, and moving has started a raise
+  if (!state->raised) {
+    state->face_away_ticks = pbl_uptime_ticks();
+  }
+  if (!prv_wom_configure(false)) {
+    PBL_LOG_ERR("Could not leave wake-on-motion");
+  }
+}
+
+//! INT1 changed: the watch moved. The pin stays masked until the watch is still again.
+static void prv_wom_isr(void) {
+  QMI8658State *state = s_dev->state;
+
+  if (!state->wom_armed) {
+    return;
+  }
+  state->num_wom++;
+  state->moving_until = pbl_uptime_ticks() + pbl_ms_to_ticks(MOVING_MS);
+  pbl_delayed_work_reschedule(&pbl_sys_workq_high, &state->poll_work, PBL_NO_WAIT);
+}
+
 static void prv_poll_work(struct pbl_work *work) {
   pbl_accel_lock(&s_dev->accel);
   if (prv_streaming()) {
-    prv_collect_fifo();
-    pbl_delayed_work_schedule_next(&s_dev->state->poll_work, s_dev->state->poll_period);
+    if (s_dev->state->wom_armed) {
+      // Woken by motion: sample from now on, the first batch one period later
+      prv_wom_leave();
+      pbl_delayed_work_schedule_next(&s_dev->state->poll_work, s_dev->state->poll_period);
+    } else {
+      prv_collect_fifo();
+      if (prv_polling()) {
+        pbl_delayed_work_schedule_next(&s_dev->state->poll_work, s_dev->state->poll_period);
+      } else {
+        prv_wom_wait();
+      }
+    }
   }
   pbl_accel_unlock(&s_dev->accel);
 }
@@ -389,7 +513,14 @@ static void prv_update_poll_timer(void) {
     }
   }
   state->poll_period = pbl_ms_to_ticks(period_ms);
-  pbl_delayed_work_reschedule(&pbl_sys_workq_high, &state->poll_work, PBL_MSEC(period_ms));
+  // Settings changed: leave wake-on-motion, and arm it again with them if still idle
+  prv_wom_leave();
+  if (prv_polling()) {
+    pbl_delayed_work_reschedule(&pbl_sys_workq_high, &state->poll_work, PBL_MSEC(period_ms));
+  } else {
+    pbl_delayed_work_cancel(&state->poll_work);
+    prv_wom_wait();
+  }
 }
 
 static bool prv_set_accel_enabled(bool on) {
@@ -488,6 +619,9 @@ static int prv_init(const struct pbl_accel *accel) {
   }
 
   pbl_delayed_work_init(&s_dev->state->poll_work, prv_poll_work);
+  if (s_dev->int1 != nullptr) {
+    exti_configure_pin(*s_dev->int1, ExtiTrigger_RisingFalling, prv_wom_isr);
+  }
   (void)prv_set_shake_sensitivity_percent(accel, CONFIG_SERVICE_ACCEL_MANAGER_DEFAULT_SENSITIVITY);
   s_dev->state->raised = true;
 
@@ -609,8 +743,12 @@ static int prv_set_shake_detection(const struct pbl_accel *accel, bool on) {
   if (state->gestures == on) {
     return 0;
   }
-  if (prv_streaming()) {
+  if (prv_streaming() && !state->wom_armed) {
     prv_collect_fifo();
+  }
+  if (state->wom_armed) {
+    pbl_delayed_work_cancel(&state->poll_work);
+    prv_wom_leave();
   }
   state->gestures = on;
   state->have_last = false;
@@ -622,6 +760,7 @@ static int prv_set_shake_detection(const struct pbl_accel *accel, bool on) {
     PBL_LOG_ERR("Could not configure gesture sampling");
     return -EIO;
   }
+  state->wom = on && s_dev->int1 != nullptr;
   prv_update_poll_timer();
   return 0;
 }
