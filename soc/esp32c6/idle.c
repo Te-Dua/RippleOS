@@ -24,6 +24,7 @@ void esp32c6_intr_dispatch(uint32_t line);
 void esp32c6_systimer_isr(void);
 uint64_t esp32c6_systimer_now(void);
 uint64_t esp32c6_systimer_event_in_us(void);
+void esp32c6_systimer_resume(void);
 void esp32c6_gpio_isr(void);
 void esp32c6_i2c_isr(void);
 
@@ -236,6 +237,7 @@ static void prv_light_sleep(void) {
   prv_wake_pins_arm();
   const uint64_t before = esp32c6_systimer_now();
   const uint32_t cause = pebble_light_sleep(max_us, s_sleep_bt);
+  esp32c6_systimer_resume();
   if (cause != 0) {
     g_esp32c6_light_sleep_time += esp32c6_systimer_now() - before;
     g_esp32c6_light_sleeps++;

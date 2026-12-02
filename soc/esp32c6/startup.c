@@ -267,11 +267,9 @@ static void prv_load_target(uint64_t target) {
   SYSTIMER_COMP0_LOAD_REG = 1;
 }
 
-static void prv_ce_set_next(const struct pbl_clockevent *ce, uint32_t delta) {
-  uint64_t target = prv_systimer_now() + PBL_MAX(delta, SYSTIMER_ALARM_MARGIN);
-
+//! Loads @p target, moved on until it is still ahead once loaded, unless it has fired.
+static void prv_arm_target(uint64_t target) {
   prv_load_target(target);
-  /* Until the target is still ahead once loaded, or has already fired. */
   for (;;) {
     if (SYSTIMER_INT_RAW_REG & (1u << 0)) {
       break;
@@ -283,7 +281,24 @@ static void prv_ce_set_next(const struct pbl_clockevent *ce, uint32_t delta) {
     target = now + SYSTIMER_ALARM_MARGIN;
     prv_load_target(target);
   }
+}
+
+static void prv_ce_set_next(const struct pbl_clockevent *ce, uint32_t delta) {
+  prv_arm_target(prv_systimer_now() + PBL_MAX(delta, SYSTIMER_ALARM_MARGIN));
   SYSTIMER_INT_ENA_REG = (1u << 0);
+}
+
+/* A light sleep ends with esp-hal loading UNIT0 with the time slept, which can
+ * step it past the target without reaching it, and the alarm never fires. Fire
+ * it now instead. Called with interrupts masked. */
+void esp32c6_systimer_resume(void) {
+  if (!(SYSTIMER_INT_ENA_REG & (1u << 0)) || (SYSTIMER_INT_RAW_REG & (1u << 0)) ||
+      s_event_at == UINT64_MAX) {
+    return;
+  }
+  if ((int64_t)(s_event_at - prv_systimer_now()) <= 0) {
+    prv_arm_target(s_event_at);
+  }
 }
 
 static void prv_ce_shutdown(const struct pbl_clockevent *ce) {
