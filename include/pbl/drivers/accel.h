@@ -91,6 +91,8 @@ enum pbl_accel_event_type {
   PBL_ACCEL_EVENT_SHAKE,
   /** Double tap on the watch body. */
   PBL_ACCEL_EVENT_DOUBLE_TAP,
+  /** The watch was raised to look at it: the face turned up, toward the wearer. */
+  PBL_ACCEL_EVENT_RAISE,
 };
 
 /** @brief Accelerometer event. */

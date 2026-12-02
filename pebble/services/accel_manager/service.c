@@ -889,6 +889,18 @@ static void prv_double_tap_detected(IMUCoordinateAxis axis, int32_t direction) {
   PBL_ANALYTICS_ADD(accel_double_tap_count, 1);
 }
 
+static void prv_raise_detected(void) {
+  if (!s_enabled) {
+    return;
+  }
+  PBL_LOG_DBG("Raise detected");
+
+  PebbleEvent e = {
+    .type = PEBBLE_ACCEL_RAISE_EVENT,
+  };
+  event_put(&e);
+}
+
 static void prv_event_cb(const struct pbl_accel *accel, const struct pbl_accel_event *event,
                          void *user_data) {
   switch (event->type) {
@@ -897,6 +909,9 @@ static void prv_event_cb(const struct pbl_accel *accel, const struct pbl_accel_e
       break;
     case PBL_ACCEL_EVENT_DOUBLE_TAP:
       prv_double_tap_detected(event->axis, event->direction);
+      break;
+    case PBL_ACCEL_EVENT_RAISE:
+      prv_raise_detected();
       break;
   }
 }

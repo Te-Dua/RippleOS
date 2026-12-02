@@ -282,6 +282,7 @@ static PBL_NOINLINE void prv_minimal_event_handler(PebbleEvent *e) {
 #endif
 
     case PEBBLE_ACCEL_SHAKE_EVENT:
+    case PEBBLE_ACCEL_RAISE_EVENT:
       if (backlight_is_motion_enabled()) {
 #ifndef CONFIG_RECOVERY_FW
         const bool dnd_suppresses_backlight =

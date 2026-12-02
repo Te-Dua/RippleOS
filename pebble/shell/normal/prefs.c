@@ -1338,14 +1338,15 @@ void shell_prefs_init(void) {
   // Initialize prefs sync (must be after prefs are loaded)
   prefs_sync_init();
 
-#if !defined(CONFIG_RISCV)
+// RISC-V boards without an accelerometer run no accel manager.
+#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_SIM)
 #ifdef CONFIG_ACCEL_SENSITIVITY
   accel_manager_update_sensitivity(s_motion_sensitivity);
 #endif
 
   // Subscribe to shake events for motion backlight only if the setting is enabled
   accel_manager_set_motion_backlight_enabled(s_backlight_motion_enabled);
-#endif // !CONFIG_RISCV
+#endif
 
 #ifdef CONFIG_TOUCH
   // Outside the RISC-V guard: the touch driver is initialized there, and this

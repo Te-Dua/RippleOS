@@ -30,7 +30,7 @@ void services_common_init(void) {
   firmware_update_init();
   put_bytes_init();
   poll_remote_init();
-#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_POSIX)
+#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_SIM)
   // RISC-V boards without an accelerometer (QEMU virt, the ESP32-C3) build the
   // host stub and skip the manager; the ESP32-C6 has a real one.
   accel_manager_init();
@@ -73,7 +73,7 @@ void services_common_init(void) {
 }
 
 static struct ServiceRunLevelSetting s_runlevel_settings[] = {
-#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_POSIX)
+#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_SIM)
   {
     .set_enable_fn = accel_manager_enable,
     .enable_mask = R_Stationary | R_FirmwareUpdate | R_Normal,

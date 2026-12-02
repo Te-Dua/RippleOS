@@ -126,6 +126,8 @@ typedef enum {
   //! Emitted when the effective dark mode flips, whether the cause is the mode pref or the
   //! schedule. Only emitted on changes of \ref system_theme_is_dark_mode.
   PEBBLE_DARK_MODE_CHANGE_EVENT,
+  //! The watch was raised to look at it. Kernel only: apps see shakes and taps, not this.
+  PEBBLE_ACCEL_RAISE_EVENT,
 
   PEBBLE_NUM_EVENTS
 } PebbleEventType;

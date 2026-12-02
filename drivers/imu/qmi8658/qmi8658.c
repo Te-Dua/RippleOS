@@ -2,6 +2,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 #include <errno.h>
+#include <string.h>
 #include <inttypes.h>
 
 #include <pbl/drivers/accel.h>
@@ -193,6 +194,92 @@ static uint64_t prv_get_curr_system_time_us(void) {
   return pbl_realtime_ms() * 1000ULL;
 }
 
+/*
+ * Shakes and raises, detected in software on the samples read from the FIFO: the part's own
+ * motion engines would need registers no reference here documents. While either is wanted the
+ * accelerometer keeps sampling, and the FIFO is read often enough to answer within a fraction
+ * of a second.
+ */
+#define GESTURE_INTERVAL_US 32000U
+#define GESTURE_POLL_MS     160U
+#define GESTURE_FIFO_WTM    16U
+
+//! Shake: a change between two samples, on any axis, of at least the threshold.
+#define SHAKE_THRESHOLD_MAX_MG  1600
+#define SHAKE_THRESHOLD_MIN_MG  600
+#define SHAKE_THRESHOLD_HIGH_MG 450
+#define SHAKE_QUIET_MS          1000U
+
+//! Raise: the face turned up and held there briefly, shortly after facing away.
+#define RAISE_FACE_UP_Z_MG   (-650)
+#define RAISE_FACE_AWAY_Z_MG (-300)
+#define RAISE_TILT_MAX_MG    700
+#define RAISE_STEADY_MG      250
+#define RAISE_STEADY_SAMPLES 4U
+#define RAISE_WINDOW_MS      1500U
+
+static void prv_report_gesture(enum pbl_accel_event_type type, IMUCoordinateAxis axis,
+                               int32_t direction) {
+  pbl_accel_report_event(&s_dev->accel, &(const struct pbl_accel_event){
+                                          .type = type,
+                                          .axis = axis,
+                                          .direction = direction,
+                                        });
+}
+
+static void prv_detect_gestures(const uint8_t *buf, uint16_t num_samples) {
+  QMI8658State *state = s_dev->state;
+  const uint64_t now = pbl_uptime_ticks();
+
+  for (uint16_t i = 0U; i < num_samples; i++) {
+    const uint8_t *raw = &buf[i * QMI8658_SAMPLE_SIZE_BYTES];
+    const int16_t mg[3] = {
+      prv_axis_raw_mg(AXIS_X, raw), prv_axis_raw_mg(AXIS_Y, raw), prv_axis_raw_mg(AXIS_Z, raw)
+    };
+
+    int32_t delta_max = 0;
+    IMUCoordinateAxis delta_axis = AXIS_X;
+    int32_t delta_dir = 1;
+    if (state->have_last) {
+      for (int a = 0; a < 3; a++) {
+        const int32_t d = (int32_t)mg[a] - state->last_mg[a];
+        if (PBL_ABS(d) > delta_max) {
+          delta_max = PBL_ABS(d);
+          delta_axis = (IMUCoordinateAxis)a;
+          delta_dir = (d >= 0) ? 1 : -1;
+        }
+      }
+    }
+    memcpy(state->last_mg, mg, sizeof(mg));
+    const bool had_last = state->have_last;
+    state->have_last = true;
+
+    if (had_last && delta_max >= state->shake_threshold_mg && now >= state->shake_quiet_until) {
+      state->shake_quiet_until = now + pbl_ms_to_ticks(SHAKE_QUIET_MS);
+      prv_report_gesture(PBL_ACCEL_EVENT_SHAKE, delta_axis, delta_dir);
+    }
+
+    if (mg[AXIS_Z] > RAISE_FACE_AWAY_Z_MG) {
+      state->face_away_ticks = now;
+      state->face_up_count = 0U;
+      state->raised = false;
+    } else if (mg[AXIS_Z] < RAISE_FACE_UP_Z_MG && PBL_ABS(mg[AXIS_X]) < RAISE_TILT_MAX_MG &&
+               had_last && delta_max < RAISE_STEADY_MG) {
+      if (state->face_up_count < UINT8_MAX) {
+        state->face_up_count++;
+      }
+    } else {
+      state->face_up_count = 0U;
+    }
+
+    if (!state->raised && state->face_up_count >= RAISE_STEADY_SAMPLES &&
+        now - state->face_away_ticks <= pbl_ms_to_ticks(RAISE_WINDOW_MS)) {
+      state->raised = true;
+      prv_report_gesture(PBL_ACCEL_EVENT_RAISE, AXIS_Z, -1);
+    }
+  }
+}
+
 static void prv_report_samples(uint16_t num_samples) {
   const int8_t rotate = s_dev->state->rotated ? -1 : 1;
   const uint32_t interval_us = s_dev->state->sampling_interval_us;
@@ -264,12 +351,22 @@ static void prv_collect_fifo(void) {
     return;
   }
 
-  prv_report_samples(samples);
+  if (s_dev->state->gestures) {
+    prv_detect_gestures(s_dev->state->raw_sample_buf, samples);
+  }
+  if (s_dev->state->num_samples > 0U) {
+    prv_report_samples(samples);
+  }
+}
+
+//! Whether the FIFO is filled and read: for subscribers or for the gesture detectors.
+static bool prv_streaming(void) {
+  return s_dev->state->num_samples > 0U || s_dev->state->gestures;
 }
 
 static void prv_poll_work(struct pbl_work *work) {
   pbl_accel_lock(&s_dev->accel);
-  if (s_dev->state->num_samples > 0U) {
+  if (prv_streaming()) {
     prv_collect_fifo();
     pbl_delayed_work_schedule_next(&s_dev->state->poll_work, s_dev->state->poll_period);
   }
@@ -279,12 +376,18 @@ static void prv_poll_work(struct pbl_work *work) {
 static void prv_update_poll_timer(void) {
   QMI8658State *state = s_dev->state;
 
-  if (state->num_samples == 0U || state->sampling_interval_us == 0U) {
+  if (!prv_streaming() || state->sampling_interval_us == 0U) {
     pbl_delayed_work_cancel(&state->poll_work);
     return;
   }
-  const uint32_t batch = PBL_MIN(state->num_samples, QMI8658_POLL_MAX_SAMPLES);
-  const uint32_t period_ms = PBL_MAX((batch * state->sampling_interval_us) / 1000U, 1U);
+  uint32_t period_ms = GESTURE_POLL_MS;
+  if (state->num_samples > 0U) {
+    const uint32_t batch = PBL_MIN(state->num_samples, QMI8658_POLL_MAX_SAMPLES);
+    period_ms = PBL_MAX((batch * state->sampling_interval_us) / 1000U, 1U);
+    if (state->gestures) {
+      period_ms = PBL_MIN(period_ms, GESTURE_POLL_MS);
+    }
+  }
   state->poll_period = pbl_ms_to_ticks(period_ms);
   pbl_delayed_work_reschedule(&pbl_sys_workq_high, &state->poll_work, PBL_MSEC(period_ms));
 }
@@ -344,6 +447,8 @@ static bool prv_configure_fifo(uint16_t num_samples) {
 // Accelerometer interface
 ////////////////////////////////////////////////////////////////////////////////
 
+static int prv_set_shake_sensitivity_percent(const struct pbl_accel *accel, uint8_t percent);
+
 static int prv_init(const struct pbl_accel *accel) {
   uint8_t val = 0U;
 
@@ -383,13 +488,34 @@ static int prv_init(const struct pbl_accel *accel) {
   }
 
   pbl_delayed_work_init(&s_dev->state->poll_work, prv_poll_work);
+  (void)prv_set_shake_sensitivity_percent(accel, CONFIG_SERVICE_ACCEL_MANAGER_DEFAULT_SENSITIVITY);
+  s_dev->state->raised = true;
 
   return 0;
 }
 
+//! The rate the part runs at: the subscribers', or the gesture rate when only those need it.
+static uint32_t prv_effective_interval_us(void) {
+  const QMI8658State *state = s_dev->state;
+  if (state->req_interval_us != 0U) {
+    return state->req_interval_us;
+  }
+  return state->gestures ? GESTURE_INTERVAL_US : 0U;
+}
+
+//! FIFO watermark: the subscribers' batch, or the gesture one when only those need it.
+static uint16_t prv_effective_fifo_samples(void) {
+  const QMI8658State *state = s_dev->state;
+  if (state->num_samples != 0U) {
+    return state->num_samples;
+  }
+  return state->gestures ? GESTURE_FIFO_WTM : 0U;
+}
+
 static int prv_set_sampling_interval(const struct pbl_accel *accel, uint32_t interval_us,
                                      uint32_t *actual_us) {
-  if (!prv_configure_odr(interval_us)) {
+  s_dev->state->req_interval_us = interval_us;
+  if (!prv_configure_odr(prv_effective_interval_us())) {
     PBL_LOG_ERR("Could not configure ODR");
     return -EIO;
   }
@@ -415,15 +541,15 @@ static int prv_set_num_samples(const struct pbl_accel *accel, uint32_t num_sampl
   num_samples = PBL_MIN(num_samples, QMI8658_POLL_MAX_SAMPLES);
 
   // Salvage what is queued before the FIFO is reset
-  if (s_dev->state->num_samples > 0U) {
+  if (prv_streaming()) {
     prv_collect_fifo();
   }
 
-  if (!prv_configure_fifo((uint16_t)num_samples)) {
+  s_dev->state->num_samples = (uint16_t)num_samples;
+  if (!prv_configure_fifo(prv_effective_fifo_samples())) {
     PBL_LOG_ERR("Could not configure FIFO");
     return -EIO;
   }
-  s_dev->state->num_samples = (uint16_t)num_samples;
   prv_update_poll_timer();
 
   PBL_LOG_DBG("Set number of samples to %" PRIu32, num_samples);
@@ -478,7 +604,48 @@ static int prv_set_rotated(const struct pbl_accel *accel, bool rotated) {
   return 0;
 }
 
+static int prv_set_shake_detection(const struct pbl_accel *accel, bool on) {
+  QMI8658State *state = s_dev->state;
+  if (state->gestures == on) {
+    return 0;
+  }
+  if (prv_streaming()) {
+    prv_collect_fifo();
+  }
+  state->gestures = on;
+  state->have_last = false;
+  state->face_up_count = 0U;
+  state->raised = true; // Not until the watch first faces away
+
+  if (!prv_configure_odr(prv_effective_interval_us()) ||
+      !prv_configure_fifo(prv_effective_fifo_samples())) {
+    PBL_LOG_ERR("Could not configure gesture sampling");
+    return -EIO;
+  }
+  prv_update_poll_timer();
+  return 0;
+}
+
+static int prv_set_shake_sensitivity_percent(const struct pbl_accel *accel, uint8_t percent) {
+  percent = PBL_MIN(percent, 100U);
+  s_dev->state->shake_threshold_mg =
+      (uint16_t)(SHAKE_THRESHOLD_MAX_MG -
+                 ((SHAKE_THRESHOLD_MAX_MG - SHAKE_THRESHOLD_MIN_MG) * percent) / 100);
+  return 0;
+}
+
+static int prv_set_shake_sensitivity_high(const struct pbl_accel *accel, bool high) {
+  if (high) {
+    s_dev->state->shake_threshold_mg = SHAKE_THRESHOLD_HIGH_MG;
+    return 0;
+  }
+  return prv_set_shake_sensitivity_percent(accel, CONFIG_SERVICE_ACCEL_MANAGER_DEFAULT_SENSITIVITY);
+}
+
 const struct pbl_accel_ops pbl_qmi8658_ops = {
+  .set_shake_detection = prv_set_shake_detection,
+  .set_shake_sensitivity_high = prv_set_shake_sensitivity_high,
+  .set_shake_sensitivity_percent = prv_set_shake_sensitivity_percent,
   .init = prv_init,
   .set_rotated = prv_set_rotated,
   .set_sampling_interval = prv_set_sampling_interval,

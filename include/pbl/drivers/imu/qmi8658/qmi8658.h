@@ -32,6 +32,23 @@ typedef struct QMI8658State {
   uint32_t sampling_interval_us;
   /** Samples per batch requested by the subscribers, 0 when not streaming. */
   uint16_t num_samples;
+  /** Sampling interval the subscribers asked for, 0 for none. */
+  uint32_t req_interval_us;
+  /** Shake and raise detection, run in software on the FIFO samples. */
+  bool gestures;
+  /** Smallest change between two samples, in mg, that is a shake. */
+  uint16_t shake_threshold_mg;
+  /** Previous sample, for the shake detector. */
+  int16_t last_mg[3];
+  bool have_last;
+  /** No shake is reported before this uptime, in ticks. */
+  uint64_t shake_quiet_until;
+  /** Consecutive steady face-up samples, for raise to wake. */
+  uint8_t face_up_count;
+  /** Uptime, in ticks, the watch was last seen facing away from the user. */
+  uint64_t face_away_ticks;
+  /** A raise has been reported and the watch has not faced away since. */
+  bool raised;
   /** Timer collecting the FIFO. */
   struct pbl_delayed_work poll_work;
   pbl_tick_t poll_period;
