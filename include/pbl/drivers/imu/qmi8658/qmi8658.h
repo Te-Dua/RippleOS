@@ -48,9 +48,9 @@ typedef struct QMI8658State {
   uint64_t shake_quiet_until;
   /** Consecutive steady face-up samples, for raise to wake. */
   uint8_t face_up_count;
-  /** Uptime, in ticks, the watch was last seen facing away from the user. */
+  /** Uptime, in ticks, the arm was last seen hanging down. */
   uint64_t face_away_ticks;
-  /** A raise has been reported and the watch has not faced away since. */
+  /** A raise has been reported and the arm has not hung down since. */
   bool raised;
   /** Wake-on-motion is used, and the FIFO is read only while moving. */
   bool wom;

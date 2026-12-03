@@ -218,17 +218,19 @@ static uint64_t prv_get_curr_system_time_us(void) {
 #define GESTURE_FIFO_WTM    16U
 
 //! Shake: a change between two samples, on any axis, of at least the threshold.
-#define SHAKE_THRESHOLD_MAX_MG  1600
-#define SHAKE_THRESHOLD_MIN_MG  600
+#define SHAKE_THRESHOLD_MAX_MG  2400
+#define SHAKE_THRESHOLD_MIN_MG  1000
 #define SHAKE_THRESHOLD_HIGH_MG 450
 #define SHAKE_QUIET_MS          1000U
 
-//! Raise: the face turned up and held there briefly, shortly after facing away.
+//! Raise: the forearm lifted from hanging to level and the face held up, shortly after. X runs
+//! along the forearm, so turning the wrist alone leaves it level and is not a raise.
 #define RAISE_FACE_UP_Z_MG   (-650)
 #define RAISE_FACE_AWAY_Z_MG (-300)
-#define RAISE_TILT_MAX_MG    700
-#define RAISE_STEADY_MG      250
-#define RAISE_STEADY_SAMPLES 4U
+#define RAISE_ARM_DOWN_X_MG  600
+#define RAISE_TILT_MAX_MG    500
+#define RAISE_STEADY_MG      150
+#define RAISE_STEADY_SAMPLES 8U
 #define RAISE_WINDOW_MS      1500U
 
 //! Wake-on-motion's threshold, and how long the FIFO is read after the last
@@ -289,9 +291,11 @@ static void prv_detect_gestures(const uint8_t *buf, uint16_t num_samples) {
     }
 
     if (mg[AXIS_Z] > RAISE_FACE_AWAY_Z_MG) {
-      state->face_away_ticks = now;
       state->face_up_count = 0U;
-      state->raised = false;
+      if (PBL_ABS(mg[AXIS_X]) > RAISE_ARM_DOWN_X_MG) {
+        state->face_away_ticks = now;
+        state->raised = false;
+      }
     } else if (mg[AXIS_Z] < RAISE_FACE_UP_Z_MG && PBL_ABS(mg[AXIS_X]) < RAISE_TILT_MAX_MG &&
                had_last && delta_max < RAISE_STEADY_MG) {
       if (state->face_up_count < UINT8_MAX) {
@@ -457,7 +461,7 @@ static void prv_wom_leave(void) {
   // The next samples follow a gap, not the last one read
   state->have_last = false;
   state->settle_samples = WOM_SETTLE_SAMPLES;
-  // The watch was last seen facing away, and moving has started a raise
+  // The arm was last seen hanging down, and moving has started a raise
   if (!state->raised) {
     state->face_away_ticks = pbl_uptime_ticks();
   }
@@ -753,7 +757,7 @@ static int prv_set_shake_detection(const struct pbl_accel *accel, bool on) {
   state->gestures = on;
   state->have_last = false;
   state->face_up_count = 0U;
-  state->raised = true; // Not until the watch first faces away
+  state->raised = true; // Not until the arm first hangs down
 
   if (!prv_configure_odr(prv_effective_interval_us()) ||
       !prv_configure_fifo(prv_effective_fifo_samples())) {
