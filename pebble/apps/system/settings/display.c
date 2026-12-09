@@ -323,7 +323,8 @@ static void prv_preset_menu_push(SettingsDisplayData *data) {
 /////////////////////////////
 #ifdef CONFIG_APP_SCALING
 static const char *s_legacy_app_mode_labels[] = {
-  pbl_i18n_noop("Centered"), pbl_i18n_noop("Scaled (Nearest)"), pbl_i18n_noop("Scaled (Bilinear)")
+  pbl_i18n_noop("Centered"), pbl_i18n_noop("Scaled (Nearest)"), pbl_i18n_noop("Scaled (Bilinear)"),
+  pbl_i18n_noop("Scaled (Smooth)")
 };
 
 static void prv_legacy_app_mode_menu_select(OptionMenu *option_menu, int selection, void *context) {

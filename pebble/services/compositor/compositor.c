@@ -829,6 +829,45 @@ static void prv_fill_row_black(GBitmap *bitmap, int16_t y, int16_t start_x, int1
 #endif
 }
 
+#if PBL_COLOR && defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
+//! Length, in 1/256 pixel, of the part of pixel i within [start, end), in 16.16 fixed point.
+static uint32_t prv_pixel_overlap(int16_t i, uint32_t start, uint32_t end) {
+  const uint32_t lo = PBL_MAX(start, (uint32_t)i << 16);
+  const uint32_t hi = PBL_MIN(end, (uint32_t)(i + 1) << 16);
+  return (hi > lo) ? ((hi - lo) >> 8) : 0;
+}
+
+//! The ARGB2222 average of the app pixels under [x0, x1) x [y0, y1), in 16.16 fixed point,
+//! each weighted by how much of it is covered. Shrinks without dropping thin lines.
+static uint8_t prv_area_average(const GBitmap *src, uint32_t x0, uint32_t x1, uint32_t y0,
+                                uint32_t y1) {
+  const int16_t last_y = PBL_MIN((int16_t)((y1 - 1) >> 16), src->bounds.size.h - 1);
+  uint32_t sum[3] = {0};
+  uint32_t total = 0;
+  for (int16_t y = y0 >> 16; y <= last_y; y++) {
+    const uint32_t wy = prv_pixel_overlap(y, y0, y1);
+    const GBitmapDataRowInfo row = gbitmap_get_data_row_info(src, y);
+    const int16_t last_x = PBL_MIN((int16_t)((x1 - 1) >> 16), row.max_x);
+    for (int16_t x = PBL_MAX((int16_t)(x0 >> 16), row.min_x); x <= last_x; x++) {
+      const uint32_t w = (prv_pixel_overlap(x, x0, x1) * wy) >> 8;
+      const uint8_t p = row.data[x];
+      sum[0] += (p & 0x3) * w;
+      sum[1] += ((p >> 2) & 0x3) * w;
+      sum[2] += ((p >> 4) & 0x3) * w;
+      total += w;
+    }
+  }
+  if (total == 0) {
+    return GColorBlack.argb;
+  }
+  uint8_t result = 0xC0; // Opaque
+  for (int c = 0; c < 3; c++) {
+    result |= ((sum[c] + total / 2) / total) << (2 * c);
+  }
+  return result;
+}
+#endif
+
 static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_to_origin,
                                    int16_t offset_y, const AppFrameFit *fit) {
   GBitmap src_bitmap = compositor_get_app_framebuffer_as_bitmap();
@@ -855,6 +894,7 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
                                 (fit->shift_for_peek && fit->matches_display);
   if (should_scale_app) {
     const bool bilinear = (render_mode == LegacyAppRenderMode_ScalingBilinear);
+    const bool smooth = (render_mode == LegacyAppRenderMode_ScalingSmooth);
     const bool shift_scaled_watchface_for_peek = fit->shift_for_peek && !fit->squish_for_peek;
     // A smaller app keeps its aspect ratio, with black bars beside or above and below it, but
     // for legacy apps on Emery and Gabbro. A watchface the user asked to squish above the peek
@@ -967,7 +1007,10 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
           continue;
         }
 
-        if (!bilinear) {
+        if (smooth) {
+          dst_line[dst_x_offset] = prv_area_average(&src_bitmap, src_x_fixed, src_x_fixed + scale_x,
+                                                    src_y_fixed, src_y_fixed + scale_y);
+        } else if (!bilinear) {
           // Nearest-neighbor: copy pixel directly
           dst_line[dst_x_offset] = src_row_info.data[src_x];
         } else {

@@ -298,6 +298,7 @@ typedef enum LegacyAppRenderMode {
   LegacyAppRenderMode_Bezel = 0,           // Center with black bezel (original behavior)
   LegacyAppRenderMode_ScalingNearest = 1,  // Scale to fill screen (nearest-neighbor)
   LegacyAppRenderMode_ScalingBilinear = 2, // Scale to fill screen (bilinear)
+  LegacyAppRenderMode_ScalingSmooth = 3,   // Scale to fill screen (area average)
   LegacyAppRenderModeCount
 } LegacyAppRenderMode;
 
