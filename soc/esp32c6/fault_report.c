@@ -15,6 +15,7 @@
 #include "process_management/arm_thumb_interp.h"
 #include "system/reboot_reason.h"
 
+#include <errno.h>
 #include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -24,6 +25,7 @@
 #include <pbl/fs/fs.h>
 #include <pbl/kernel/compiler.h>
 #include <pbl/kernel/delay.h>
+#include <pbl/kernel/malloc.h>
 #include <pbl/kernel/reboot.h>
 #include <pbl/kernel/time.h>
 #include <pbl/kernel/work.h>
@@ -314,37 +316,49 @@ static void prv_reset_log_save(struct pbl_work *work) {
       g_esp32c6_reset_history.count == 0) {
     return;
   }
+  const size_t size = RESET_LOG_RECORDS * sizeof(ResetLogRecord);
+  ResetLogRecord *recs = pbl_malloc(size);
+  if (recs == nullptr) {
+    PBL_LOG_ERR("No memory for the reset log");
+    return;
+  }
+
+  // Flash is not rewritten in place: a slot written twice reads back as both records ANDed
+  // together. Each save writes a new version of the whole ring instead.
+  memset(recs, 0xff, size);
+  struct pbl_fs_file fd;
+  if (pbl_fs_open(&fd, RESET_LOG_FILE, PBL_FS_O_READ) == 0) {
+    if (pbl_fs_size(&fd) != (off_t)size || pbl_fs_read(&fd, recs, size) != (ssize_t)size) {
+      // Written with another record layout: start over
+      memset(recs, 0xff, size);
+    }
+    pbl_fs_close(&fd);
+  }
+
   const uint32_t n = g_esp32c6_reset_history.count - 1;
-  const ResetLogRecord rec = {
+  const uint32_t seq = prv_reset_log_scan(nullptr, nullptr);
+  recs[seq % RESET_LOG_RECORDS] = (ResetLogRecord){
     .magic = RESET_LOG_MAGIC,
-    .seq = prv_reset_log_scan(nullptr, nullptr),
+    .seq = seq,
     .time = (uint32_t)pbl_realtime(),
     .detail = g_esp32c6_reset_detail[n % ESP32C6_RESET_HISTORY_LEN],
   };
 
-  struct pbl_fs_file fd;
-  int ret = pbl_fs_open(&fd, RESET_LOG_FILE, PBL_FS_O_RDWR | PBL_FS_O_CREATE);
-  if (ret == 0 && pbl_fs_size(&fd) != (off_t)(RESET_LOG_RECORDS * sizeof(rec))) {
-    // New, or written with another record layout: start over
-    pbl_fs_close(&fd);
-    (void)pbl_fs_unlink(RESET_LOG_FILE);
-    ret = pbl_fs_open(&fd, RESET_LOG_FILE, PBL_FS_O_RDWR | PBL_FS_O_CREATE);
+  int ret = pbl_fs_open(&fd, RESET_LOG_FILE, PBL_FS_O_REPLACE | PBL_FS_O_CREATE);
+  if (ret == 0) {
+    ret = pbl_fs_truncate(&fd, size);
+    if (ret == 0 && pbl_fs_write(&fd, recs, size) != (ssize_t)size) {
+      ret = -EIO;
+    }
+    const int close_ret = pbl_fs_close(&fd);
     if (ret == 0) {
-      ret = pbl_fs_truncate(&fd, RESET_LOG_RECORDS * sizeof(rec));
-      if (ret < 0) {
-        pbl_fs_close(&fd);
-      }
+      ret = close_ret;
     }
   }
   if (ret < 0) {
-    PBL_LOG_ERR("Could not open the reset log: %d", ret);
-    return;
+    PBL_LOG_ERR("Could not write the reset log: %d", ret);
   }
-  if (pbl_fs_seek(&fd, (off_t)((rec.seq % RESET_LOG_RECORDS) * sizeof(rec)), PBL_FS_SEEK_SET) < 0 ||
-      pbl_fs_write(&fd, &rec, sizeof(rec)) != (ssize_t)sizeof(rec)) {
-    PBL_LOG_ERR("Could not write the reset log");
-  }
-  pbl_fs_close(&fd);
+  pbl_free(recs);
 }
 
 static PBL_DELAYED_WORK_DEFINE(s_reset_log_work, prv_reset_log_save);
