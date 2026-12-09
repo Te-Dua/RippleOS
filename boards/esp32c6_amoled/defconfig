@@ -39,8 +39,10 @@ CONFIG_TOUCH=y
 # Store apps are emery (200x228) or older, on a 205x251 panel, so offer the
 # Legacy App Display setting: centred, or scaled to fill the panel.
 CONFIG_APP_SCALING=y
-# Centred by default: scaling about doubles the drain while such an app runs.
-CONFIG_APP_SCALING_DEFAULT_MODE=0
+# Scaled smoothly by default: the panel's rounded corners cut a centred
+# Emery app, and Nearest breaks its text when shrinking it to fit them.
+# Scaling costs more CPU per frame than a centred copy.
+CONFIG_APP_SCALING_DEFAULT_MODE=3
 
 # Touch also provides button input here, so it must never be powered down.
 CONFIG_TOUCH_ALWAYS_ON=y
