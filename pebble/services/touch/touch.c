@@ -7,8 +7,8 @@
 #include <pbl/kernel/assert.h>
 #include <pbl/kernel/mutex.h>
 #include <pbl/kernel/syscall.h>
-#include <shell/prefs.h>
 #include <pbl/logging/logging.h>
+#include <pbl/services/compositor/compositor.h>
 #include <pbl/services/event_service.h>
 #include <pbl/services/touch/touch.h>
 #include <pbl/services/touch/touch_event.h>
@@ -18,6 +18,7 @@
 #include <kernel/event_loop.h>
 #include <kernel/events.h>
 #include <kernel/pebble_tasks.h>
+#include <shell/prefs.h>
 #include <syscall/syscall.h>
 
 PBL_LOG_MODULE_DEFINE(service_touch, CONFIG_SERVICE_TOUCH_LOG_LEVEL);
@@ -243,6 +244,11 @@ PBL_SYSCALL(bool, sys_touch_app_coord_scale_enabled) {
 
 PBL_SYSCALL(uint8_t, sys_touch_app_coord_map) {
   return (uint8_t)touch_app_coord_map();
+}
+
+PBL_SYSCALL(void, sys_touch_app_scaled_frame, (VAL, int16_t, app_w), (VAL, int16_t, app_h),
+            (OUT, GRect *, frame)) {
+  *frame = compositor_get_scaled_app_frame(GSize(app_w, app_h));
 }
 
 PBL_SYSCALL(bool, sys_touch_app_nav_active) {

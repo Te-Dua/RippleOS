@@ -184,6 +184,8 @@ bool sys_touch_nav_enabled(void);
 uint8_t sys_touch_nav_scroll_mode(void);
 bool sys_touch_app_coord_scale_enabled(void);
 uint8_t sys_touch_app_coord_map(void);
+//! Where the compositor shows an app framebuffer of this size when it scales it.
+void sys_touch_app_scaled_frame(int16_t app_w, int16_t app_h, GRect *frame);
 bool sys_touch_app_nav_active(void);
 
 //! Mark whether the calling task has a live raw-slot touch subscription

@@ -62,10 +62,16 @@ static void prv_handle_touch_event(PebbleEvent *e, void *context) {
     const GSize app_size = framebuffer_get_size(app_state_get_framebuffer());
     if ((app_size.w != PBL_DISPLAY_WIDTH) || (app_size.h != PBL_DISPLAY_HEIGHT)) {
       switch ((TouchAppCoordMap)sys_touch_app_coord_map()) {
-        case TouchAppCoordMap_Scale:
-          event.x = (int16_t)(((int32_t)event.x * app_size.w) / PBL_DISPLAY_WIDTH);
-          event.y = (int16_t)(((int32_t)event.y * app_size.h) / PBL_DISPLAY_HEIGHT);
+        case TouchAppCoordMap_Scale: {
+          // The compositor letterboxes the app, and keeps it off the rounded corners
+          GRect frame;
+          sys_touch_app_scaled_frame(app_size.w, app_size.h, &frame);
+          if ((frame.size.w > 0) && (frame.size.h > 0)) {
+            event.x = (int16_t)(((int32_t)(event.x - frame.origin.x) * app_size.w) / frame.size.w);
+            event.y = (int16_t)(((int32_t)(event.y - frame.origin.y) * app_size.h) / frame.size.h);
+          }
           break;
+        }
         case TouchAppCoordMap_Center:
           event.x = (int16_t)(event.x + (app_size.w - PBL_DISPLAY_WIDTH) / 2);
           event.y = (int16_t)(event.y + (app_size.h - PBL_DISPLAY_HEIGHT) / 2);
