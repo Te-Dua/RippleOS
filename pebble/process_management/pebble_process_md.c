@@ -337,12 +337,15 @@ GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
     return (known_shape && prv_app_display_fits(size, round)) ? size : display_size;
   }
 
-  const PlatformType sdk_platform = process_metadata_get_app_sdk_platform(md);
-  if (sdk_platform == PBL_PLATFORM_TYPE_CURRENT) {
+  // The firmware's own apps are laid out for this display
+  if (!md->is_unprivileged) {
     return display_size;
   }
 
-  // The others are known by their platform
+  // The others are known by their platform. That holds for the platform this watch presents as
+  // too: on a display larger than that platform's, its apps get the screen they were laid out
+  // for, and the compositor fits it to this one.
+  const PlatformType sdk_platform = process_metadata_get_app_sdk_platform(md);
   GSize size;
   bool round = false;
   switch (sdk_platform) {
