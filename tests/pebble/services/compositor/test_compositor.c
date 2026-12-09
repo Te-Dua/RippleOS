@@ -845,3 +845,26 @@ void test_compositor__scaled_app_frame_keeps_the_aspect_ratio(void) {
   // Nothing to scale
   prv_assert_scaled_app_frame(GSizeZero, GRect(0, 0, w, h));
 }
+
+static void prv_assert_fit_app_frame(GSize app_size, int16_t corner_radius, GRect expected) {
+  const GRect frame = compositor_fit_app_frame(app_size, GSize(205, 251), corner_radius);
+  cl_assert_equal_i(frame.origin.x, expected.origin.x);
+  cl_assert_equal_i(frame.origin.y, expected.origin.y);
+  cl_assert_equal_i(frame.size.w, expected.size.w);
+  cl_assert_equal_i(frame.size.h, expected.size.h);
+}
+
+void test_compositor__fit_app_frame_clears_rounded_corners(void) {
+  // Square corners: as large as fits
+  prv_assert_fit_app_frame(GSize(200, 228), 0, GRect(0, 9, 205, 233));
+
+  // The ESP32-C6 AMOLED's 57 pixel corners: Emery and Basalt apps shrink until theirs clear
+  prv_assert_fit_app_frame(GSize(200, 228), 57, GRect(12, 23, 180, 205));
+  prv_assert_fit_app_frame(GSize(144, 168), 57, GRect(13, 21, 179, 208));
+
+  // A square app is limited by the width, and shrinks just the same
+  prv_assert_fit_app_frame(GSize(180, 180), 57, GRect(7, 30, 191, 191));
+
+  // Corners small enough to sit in the bars cost nothing
+  prv_assert_fit_app_frame(GSize(200, 228), 8, GRect(0, 9, 205, 233));
+}

@@ -753,6 +753,35 @@ static bool prv_app_frame_fit_is_verbatim(const AppFrameFit *fit) {
   return fit->matches_display && !fit->squish_for_peek && !fit->shift_for_peek;
 }
 
+//! Whether a frame of this size centered on the display has its corners on the glass.
+static bool prv_frame_clears_corners(GSize display_size, GSize size, int16_t corner_radius) {
+  const int32_t x = (display_size.w - size.w) / 2;
+  const int32_t y = (display_size.h - size.h) / 2;
+  if ((x >= corner_radius) || (y >= corner_radius)) {
+    return true;
+  }
+  const int32_t dx = corner_radius - x;
+  const int32_t dy = corner_radius - y;
+  return (dx * dx + dy * dy) <= ((int32_t)corner_radius * corner_radius);
+}
+
+GRect compositor_fit_app_frame(GSize app_size, GSize display_size, int16_t corner_radius) {
+  if ((app_size.w <= 0) || (app_size.h <= 0)) {
+    return (GRect){GPointZero, display_size};
+  }
+  // As wide as the display, unless that makes it too high
+  GSize size = GSize(display_size.w, ((int32_t)app_size.h * display_size.w) / app_size.w);
+  if (size.h > display_size.h) {
+    size = GSize(((int32_t)app_size.w * display_size.h) / app_size.h, display_size.h);
+  }
+  // Then small enough that the rounded corners of the glass cut nothing off
+  while ((size.w > 1) && !prv_frame_clears_corners(display_size, size, corner_radius)) {
+    size.w--;
+    size.h = ((int32_t)app_size.h * size.w) / app_size.w;
+  }
+  return GRect((display_size.w - size.w) / 2, (display_size.h - size.h) / 2, size.w, size.h);
+}
+
 GRect compositor_get_scaled_app_frame(GSize app_size) {
   const GSize display_size = GSize(PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT);
 #if defined(CONFIG_PLATFORM_EMERY) || defined(CONFIG_PLATFORM_GABBRO)
@@ -763,15 +792,7 @@ GRect compositor_get_scaled_app_frame(GSize app_size) {
     return (GRect){GPointZero, display_size};
   }
 #endif
-  if ((app_size.w <= 0) || (app_size.h <= 0)) {
-    return (GRect){GPointZero, display_size};
-  }
-  // As wide as the display, unless that makes it too high
-  GSize size = GSize(display_size.w, ((int32_t)app_size.h * display_size.w) / app_size.w);
-  if (size.h > display_size.h) {
-    size = GSize(((int32_t)app_size.w * display_size.h) / app_size.h, display_size.h);
-  }
-  return GRect((display_size.w - size.w) / 2, (display_size.h - size.h) / 2, size.w, size.h);
+  return compositor_fit_app_frame(app_size, display_size, CONFIG_PLATFORM_DISPLAY_CORNER_RADIUS);
 }
 
 void compositor_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_to_origin) {

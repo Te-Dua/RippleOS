@@ -61,6 +61,13 @@ config PLATFORM_DISPLAY_WIDTH
 config PLATFORM_DISPLAY_HEIGHT
     int
 
+config PLATFORM_DISPLAY_CORNER_RADIUS
+    int
+    default 0
+    help
+      Radius, in display pixels, of the rounded corners of a rectangular
+      display's glass. An app shown scaled is fitted inside them.
+
 # What apps may assume the watch has. An app built for the platform is
 # given the matching PBL_* define; the firmware answers for hardware that
 # is missing all the same.

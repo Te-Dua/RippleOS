@@ -253,8 +253,9 @@ void compositor_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
  * @brief Where an app framebuffer smaller than the display is shown when it is scaled up.
  *
  * The app keeps its aspect ratio: it is made as large as fits the display and centered, with
- * black bars beside it or above and below it. On Emery and Gabbro an app of a legacy size
- * (144x168, or 180x180 on Gabbro) fills the display instead, as it always has.
+ * black bars beside it or above and below it, and its corners clear the rounded corners of the
+ * glass. On Emery and Gabbro an app of a legacy size (144x168, or 180x180 on Gabbro) fills the
+ * display instead, as it always has.
  *
  * @param app_size Size of the app framebuffer.
  * @return The frame of the app on the display.

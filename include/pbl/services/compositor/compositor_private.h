@@ -41,4 +41,14 @@ void compositor_app_framebuffer_fill_callback(GContext *ctx, int16_t y, Fixed_S1
                                               Fixed_S16_3 x_range_end, Fixed_S16_3 delta_begin,
                                               Fixed_S16_3 delta_end, void *user_data);
 
+/**
+ * @brief The largest frame of an app's aspect ratio, centered, whose corners are on the glass.
+ *
+ * @param app_size Size of the app framebuffer.
+ * @param display_size Size of the display.
+ * @param corner_radius Radius of the rounded corners of the glass, 0 for square ones.
+ * @return The frame of the app on the display.
+ */
+GRect compositor_fit_app_frame(GSize app_size, GSize display_size, int16_t corner_radius);
+
 /** @} */

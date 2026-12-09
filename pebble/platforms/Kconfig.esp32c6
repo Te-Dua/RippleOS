@@ -19,6 +19,11 @@ config PLATFORM_DISPLAY_WIDTH
 config PLATFORM_DISPLAY_HEIGHT
     default 251
 
+# The glass has 9.2 mm corners, at 12.39 panel pixels per mm and two panel
+# pixels to each of ours.
+config PLATFORM_DISPLAY_CORNER_RADIUS
+    default 57
+
 config PLATFORM_TOUCH
     default y
 
