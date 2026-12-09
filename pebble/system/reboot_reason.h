@@ -69,6 +69,8 @@ typedef struct PBL_PACKED {
     struct {
       uint32_t heap_alloc_lr;
       uint32_t heap_ptr;
+      uint16_t free_bytes;     //!< Free in the heap, capped at UINT16_MAX
+      uint16_t max_free_bytes; //!< Largest free block, capped at UINT16_MAX
     } heap_data; //!< Valid if code == RebootReasonCode_OutOfMemory
   };
 } RebootReason;

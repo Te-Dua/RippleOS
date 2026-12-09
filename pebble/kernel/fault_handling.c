@@ -14,6 +14,7 @@
 #include <pbl/kernel/work.h>
 #include <pbl/logging/logging.h>
 #include <pbl/mcu/interrupts.h>
+#include <pbl/util/math.h>
 #include <pbl/util/size.h>
 
 #include <applib/app_logging.h>
@@ -150,11 +151,16 @@ extern void sys_app_fault(uint32_t lr);
   }
 
   // Kernel-heap OOM (or OOM on a kernel task): unrecoverable, reboot.
+  unsigned int used, free_bytes, max_free;
+  pbl_heap_stats(heap_ptr, &used, &free_bytes, &max_free);
   RebootReason reason = {
     .code = RebootReasonCode_OutOfMemory,
+    .data16 = (uint16_t)PBL_MIN(bytes, UINT16_MAX),
     .heap_data = {
       .heap_alloc_lr = lr,
       .heap_ptr = (uint32_t)(uintptr_t)heap_ptr,
+      .free_bytes = (uint16_t)PBL_MIN(free_bytes, UINT16_MAX),
+      .max_free_bytes = (uint16_t)PBL_MIN(max_free, UINT16_MAX),
     }
   };
   reboot_reason_set(&reason);
