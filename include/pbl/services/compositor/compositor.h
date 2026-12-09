@@ -262,6 +262,26 @@ void compositor_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
  */
 GRect compositor_get_scaled_app_frame(GSize app_size);
 
+/** @brief An app framebuffer for a display driver to scale at its own resolution. */
+typedef struct {
+  const uint8_t *data; //!< First row, 8-bit pixels
+  uint16_t row_size;   //!< Bytes per row
+  GSize size;          //!< Size of the app framebuffer
+  GRect frame;         //!< Where it is shown, in framebuffer coordinates
+} CompositorAppSource;
+
+/**
+ * @brief The app framebuffer being sent, when a display driver may scale it itself.
+ *
+ * Only during the flush of an app frame scaled smoothly with nothing over it, when the app cannot
+ * write to its framebuffer. The system framebuffer holds the same picture scaled to its own
+ * resolution, so a driver that ignores this shows it correctly too.
+ *
+ * @param[out] src The app framebuffer and its frame.
+ * @return Whether there is one.
+ */
+bool compositor_get_app_source(CompositorAppSource *src);
+
 /**
  * @brief compositor_scaled_app_fb_copy() with a vertical offset applied to the source.
  *

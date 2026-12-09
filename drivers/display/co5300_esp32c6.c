@@ -780,6 +780,92 @@ static int prv_update(const struct pbl_display *disp, const struct pbl_display_b
   return 0;
 }
 
+#ifdef CONFIG_APP_SCALING_DISPLAY_RES
+/* RGB565 spread so one multiply weights all three channels: green moves to bits
+ * 21-26, leaving five free bits above each channel for a weight up to 32. */
+#define SPREAD_MASK 0x07E0F81Fu
+
+static inline uint32_t prv_spread(uint8_t c) {
+  const uint32_t px = s_lut[c];
+  return (px | (px << 16)) & SPREAD_MASK;
+}
+
+//! Mix two spread pixels, w of 32 parts the first.
+static inline uint32_t prv_mix(uint32_t a, uint32_t b, uint32_t w) {
+  return (((a * w) + (b * (32u - w))) >> 5) & SPREAD_MASK;
+}
+
+//! Where a panel pixel falls in the source: the first pixel it covers and, of 32, how much of its
+//! area that one has. step is source pixels per panel pixel, 16.16, at most one.
+static inline uint32_t prv_cover(uint32_t i, uint32_t step, uint32_t inv_step, uint32_t *w) {
+  const uint32_t start = i * step;
+  const uint32_t first = start >> 16;
+  const uint32_t boundary = (first + 1u) << 16;
+  // Within one source pixel, or straddling into the next
+  *w = (start + step <= boundary) ? 32u : (((boundary - start) * inv_step) >> 16);
+  return first;
+}
+
+/* One panel line of the app, scaled from its framebuffer to panel pixels. Each
+ * panel pixel is the average of the app pixels under it, weighted by area and
+ * mixed in RGB565, so an edge is one panel pixel of an in-between colour rather
+ * than a framebuffer pixel of one of 64. */
+static void prv_app_line(uint16_t *out, const CompositorAppSource *src, uint32_t panel_w,
+                         uint32_t step_x, uint32_t inv_x, const uint8_t *row_a,
+                         const uint8_t *row_b, uint32_t wy) {
+  const uint32_t last = (uint32_t)src->size.w - 1u;
+  for (uint32_t x = 0; x < panel_w; x++) {
+    uint32_t wx;
+    const uint32_t x0 = prv_cover(x, step_x, inv_x, &wx);
+    const uint32_t x1 = (x0 < last) ? x0 + 1u : x0;
+    uint32_t c = prv_mix(prv_spread(row_a[x0]), prv_spread(row_a[x1]), wx);
+    if (wy < 32u) {
+      c = prv_mix(c, prv_mix(prv_spread(row_b[x0]), prv_spread(row_b[x1]), wx), wy);
+    }
+    const uint32_t px = (c | (c >> 16)) & 0xFFFFu;
+    out[x] = (uint16_t)((px >> 8) | (px << 8)); // High byte first on the wire
+  }
+}
+
+/* Rows y0..y1 with the app scaled at panel resolution inside its frame: the
+ * panel lines it covers are built from the app framebuffer one by one, the
+ * rest from the system framebuffer as usual. */
+static void prv_stream_rows_app(const uint8_t *data, uint32_t pitch, uint16_t y0, uint16_t y1,
+                                const CompositorAppSource *src, uint32_t *line_buf) {
+  const GRect f = src->frame;
+  const uint32_t panel_x = (uint32_t)f.origin.x * 2u, panel_w = (uint32_t)f.size.w * 2u;
+  const uint32_t panel_y = (uint32_t)f.origin.y * 2u, panel_h = (uint32_t)f.size.h * 2u;
+  const uint32_t step_x = ((uint32_t)src->size.w << 16) / panel_w;
+  const uint32_t step_y = ((uint32_t)src->size.h << 16) / panel_h;
+  const uint32_t inv_x = (32u << 16) / step_x, inv_y = (32u << 16) / step_y;
+  uint16_t *const line16 = (uint16_t *)line_buf;
+
+  for (uint32_t row = y0; row <= y1; row++, data += pitch) {
+    for (int x = 0; x < PBL_DISPLAY_WIDTH; x++) {
+      line_buf[x] = s_lut_x2[data[x]];
+    }
+    const uint32_t py0 = row * 2u;
+    if ((py0 + 1u < panel_y) || (py0 >= panel_y + panel_h)) {
+      prv_dma_write(line_buf, PBL_DISPLAY_WIDTH * 4u, 2);
+    } else {
+      for (uint32_t py = py0; py < py0 + 2u; py++) {
+        if ((py >= panel_y) && (py < panel_y + panel_h)) {
+          uint32_t wy;
+          const uint32_t y_src = prv_cover(py - panel_y, step_y, inv_y, &wy);
+          const uint32_t y_next = (y_src + 1u < (uint32_t)src->size.h) ? y_src + 1u : y_src;
+          prv_app_line(&line16[panel_x], src, panel_w, step_x, inv_x,
+                       src->data + y_src * src->row_size, src->data + y_next * src->row_size, wy);
+        }
+        prv_dma_write(line_buf, PBL_DISPLAY_WIDTH * 4u, 1);
+      }
+    }
+    if (s_spi2_failed) {
+      break;
+    }
+  }
+}
+#endif
+
 static void prv_stream_rows(const uint8_t *data, uint32_t pitch, uint16_t y0, uint16_t y1) {
   prv_spi2_ensure_clocked();
 
@@ -795,6 +881,16 @@ static void prv_stream_rows(const uint8_t *data, uint32_t pitch, uint16_t y0, ui
   prv_set_window(PANEL_VIS_DX, (uint16_t)(PANEL_VIS_DY + y0 * 2), PANEL_VIS_DX + PANEL_VIS_WIDTH - 1,
                  PANEL_VIS_DY + PANEL_VIS_HEIGHT - 1);
   prv_pixels_begin();
+
+#ifdef CONFIG_APP_SCALING_DISPLAY_RES
+  CompositorAppSource src;
+  if (compositor_get_app_source(&src) && (src.frame.size.w > 0) && (src.frame.size.h > 0) &&
+      (src.size.w <= src.frame.size.w * 2) && (src.size.h <= src.frame.size.h * 2)) {
+    prv_stream_rows_app(data, pitch, y0, y1, &src, line_buf);
+    prv_pixels_end();
+    return;
+  }
+#endif
 
   for (uint32_t row = y0; row <= y1; row++, data += pitch) {
     for (int x = 0; x < PBL_DISPLAY_WIDTH; x++) {

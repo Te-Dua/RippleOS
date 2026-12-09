@@ -219,6 +219,15 @@ config APP_SCALING
       Scale legacy lower-resolution apps to the current display via
       the compositor.
 
+config APP_SCALING_DISPLAY_RES
+    bool "Display driver scales apps at the panel's resolution"
+    depends on APP_SCALING
+    help
+      For a panel driven at a multiple of the framebuffer's resolution:
+      the display driver scales an app shown Scaled (Smooth) straight to
+      panel pixels and full colour, rather than sending the 8-bit
+      framebuffer's scaled copy enlarged.
+
 config APP_SCALING_DEFAULT_MODE
     int "Default Legacy App Display mode"
     depends on APP_SCALING

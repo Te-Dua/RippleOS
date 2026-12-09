@@ -53,6 +53,9 @@ typedef struct {
 //! Whether the current app frame's fit copies pixels one to one.
 static bool s_app_frame_verbatim;
 
+//! The app framebuffer is being sent and the display driver may scale it itself.
+static bool s_app_source_active;
+
 //! Set by the completion of a flush whose rows did not reach the panel.
 static bool s_flush_failed;
 
@@ -405,6 +408,34 @@ static void prv_send_did_focus_event(bool in_focus) {
   event_put(&event);
 }
 
+//! Whether the display driver may scale the app frame being sent: scaled smoothly, alone.
+static bool prv_app_source_allowed(void) {
+#if PBL_COLOR && defined(CONFIG_APP_SCALING_DISPLAY_RES) && !defined(CONFIG_RECOVERY_FW)
+  if ((s_state != CompositorState_App) ||
+      (shell_prefs_get_legacy_app_render_mode() != LegacyAppRenderMode_ScalingSmooth)) {
+    return false;
+  }
+  const AppFrameFit fit = prv_get_app_frame_fit();
+  return !fit.matches_display && !fit.squish_for_peek && !fit.shift_for_peek;
+#else
+  return false;
+#endif
+}
+
+bool compositor_get_app_source(CompositorAppSource *src) {
+  if (!s_app_source_active) {
+    return false;
+  }
+  const GBitmap app = compositor_get_app_framebuffer_as_bitmap();
+  *src = (CompositorAppSource){
+    .data = app.addr,
+    .row_size = app.row_size_bytes,
+    .size = app.bounds.size,
+    .frame = compositor_get_scaled_app_frame(app.bounds.size),
+  };
+  return true;
+}
+
 static bool prv_should_render(void) {
   return !(compositor_display_update_in_progress() || s_framebuffer_frozen);
 }
@@ -449,7 +480,9 @@ void compositor_app_render_ready(void) {
     // indicates that there are transparent modals that allow the app framebuffer to show through
     compositor_render_app();
     s_flush_failed = false;
+    s_app_source_active = prv_app_source_allowed();
     prv_compositor_flush();
+    s_app_source_active = false;
     // The flush dropped the mirror; an app frame copied one to one and sent restores it
     s_app_framebuffer_mirrored = s_app_frame_verbatim && !s_flush_failed;
   }

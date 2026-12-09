@@ -43,6 +43,8 @@ CONFIG_APP_SCALING=y
 # Emery app, and Nearest breaks its text when shrinking it to fit them.
 # Scaling costs more CPU per frame than a centred copy.
 CONFIG_APP_SCALING_DEFAULT_MODE=3
+# The panel is driven at twice the framebuffer's resolution: scale there.
+CONFIG_APP_SCALING_DISPLAY_RES=y
 
 # Touch also provides button input here, so it must never be powered down.
 CONFIG_TOUCH_ALWAYS_ON=y
