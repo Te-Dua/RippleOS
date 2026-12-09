@@ -814,6 +814,14 @@ static void prv_app_line(uint16_t *out, const CompositorAppSource *src, uint32_t
                          uint32_t step_x, uint32_t inv_x, const uint8_t *row_a,
                          const uint8_t *row_b, uint32_t wy) {
   const uint32_t last = (uint32_t)src->size.w - 1u;
+  if (!src->smooth) {
+    // Nearest: each panel pixel takes the app pixel under its centre, so edges stay hard
+    for (uint32_t x = 0; x < panel_w; x++) {
+      const uint32_t px = s_lut[row_a[(x * step_x + step_x / 2u) >> 16]];
+      out[x] = (uint16_t)((px >> 8) | (px << 8));
+    }
+    return;
+  }
   for (uint32_t x = 0; x < panel_w; x++) {
     uint32_t wx;
     const uint32_t x0 = prv_cover(x, step_x, inv_x, &wx);
@@ -850,8 +858,9 @@ static void prv_stream_rows_app(const uint8_t *data, uint32_t pitch, uint16_t y0
     } else {
       for (uint32_t py = py0; py < py0 + 2u; py++) {
         if ((py >= panel_y) && (py < panel_y + panel_h)) {
-          uint32_t wy;
-          const uint32_t y_src = prv_cover(py - panel_y, step_y, inv_y, &wy);
+          uint32_t wy = 32u;
+          const uint32_t y_src = src->smooth ? prv_cover(py - panel_y, step_y, inv_y, &wy)
+                                             : (((py - panel_y) * step_y + step_y / 2u) >> 16);
           const uint32_t y_next = (y_src + 1u < (uint32_t)src->size.h) ? y_src + 1u : y_src;
           prv_app_line(&line16[panel_x], src, panel_w, step_x, inv_x,
                        src->data + y_src * src->row_size, src->data + y_next * src->row_size, wy);

@@ -268,6 +268,7 @@ typedef struct {
   uint16_t row_size;   //!< Bytes per row
   GSize size;          //!< Size of the app framebuffer
   GRect frame;         //!< Where it is shown, in framebuffer coordinates
+  bool smooth;         //!< Mix the pixels under each display pixel, rather than take the nearest
 } CompositorAppSource;
 
 /**
