@@ -17,8 +17,7 @@ _Static_assert(sizeof(${name}) + ${total_3x_padding} == ${size_3x},
 
 void *_applib_type_malloc_${name}(void) {
 #if defined(CONFIG_MALLOC_INSTRUMENTATION)
-  register uintptr_t lr __asm("lr");
-  const uintptr_t saved_lr = lr;
+  const uintptr_t saved_lr = (uintptr_t)PBL_RETURN_ADDRESS(0);
 #else
   const uintptr_t saved_lr = 0;
 #endif
@@ -27,8 +26,7 @@ void *_applib_type_malloc_${name}(void) {
 
 void *_applib_type_zalloc_${name}(void) {
 #if defined(CONFIG_MALLOC_INSTRUMENTATION)
-  register uintptr_t lr __asm("lr");
-  const uintptr_t saved_lr = lr;
+  const uintptr_t saved_lr = (uintptr_t)PBL_RETURN_ADDRESS(0);
 #else
   const uintptr_t saved_lr = 0;
 #endif
