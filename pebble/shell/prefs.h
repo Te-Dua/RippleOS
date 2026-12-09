@@ -299,8 +299,15 @@ typedef enum LegacyAppRenderMode {
   LegacyAppRenderMode_ScalingNearest = 1,  // Scale to fill screen (nearest-neighbor)
   LegacyAppRenderMode_ScalingBilinear = 2, // Scale to fill screen (bilinear)
   LegacyAppRenderMode_ScalingSmooth = 3,   // Scale to fill screen (area average)
+  LegacyAppRenderMode_NativeFit = 4,       // Draw at a size that fits the screen, unscaled
   LegacyAppRenderModeCount
 } LegacyAppRenderMode;
+
+//! Whether the compositor scales an app drawn for another display in this mode.
+static inline bool legacy_app_render_mode_scales(LegacyAppRenderMode mode) {
+  return (mode >= LegacyAppRenderMode_ScalingNearest) &&
+         (mode <= LegacyAppRenderMode_ScalingSmooth);
+}
 
 LegacyAppRenderMode shell_prefs_get_legacy_app_render_mode(void);
 void shell_prefs_set_legacy_app_render_mode(LegacyAppRenderMode mode);

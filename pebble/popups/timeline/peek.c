@@ -180,7 +180,7 @@ static bool prv_is_upscaled_app(void) {
   }
 #if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
   // On platforms that support scaling mode, check the preference
-  return shell_prefs_get_legacy_app_render_mode() >= LegacyAppRenderMode_ScalingNearest;
+  return legacy_app_render_mode_scales(shell_prefs_get_legacy_app_render_mode());
 #else
   return false; // Other platforms use bezel mode only
 #endif

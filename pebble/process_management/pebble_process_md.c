@@ -7,6 +7,8 @@
 
 #include <string.h>
 
+#include <shell/prefs.h>
+
 //////////////////////
 // Md Field Accessors
 //////////////////////
@@ -320,7 +322,7 @@ bool process_metadata_has_required_features(const PebbleProcessMd *md, uint32_t 
   return (platform_info->features & ~features) == 0;
 }
 
-GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
+static GSize prv_app_framebuffer_size(const PebbleProcessMd *md) {
   const GSize display_size = GSize(PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT);
 
   // An app that says which display it was built for draws to a framebuffer of that size
@@ -370,6 +372,50 @@ GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
       return display_size;
   }
   return prv_app_display_fits(size, round) ? size : display_size;
+}
+
+#if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW) && \
+    (CONFIG_PLATFORM_DISPLAY_CORNER_RADIUS > 0)
+//! Whether a frame of this size, centered at 1:1, has its corners on the glass.
+static bool prv_clears_corners(GSize size) {
+  const int32_t r = CONFIG_PLATFORM_DISPLAY_CORNER_RADIUS;
+  const int32_t dx = r - (PBL_DISPLAY_WIDTH - size.w) / 2;
+  const int32_t dy = r - (PBL_DISPLAY_HEIGHT - size.h) / 2;
+  return (dx <= 0) || (dy <= 0) || ((dx * dx + dy * dy) <= r * r);
+}
+
+//! The largest frame, centered, whose corners are on the glass.
+static GSize prv_native_fit_size(void) {
+  const int32_t r = CONFIG_PLATFORM_DISPLAY_CORNER_RADIUS;
+  GSize best = GSizeZero;
+  for (int32_t x = 0; x <= r; x++) {
+    // The least inset from the top that clears the corner at this inset from the side
+    int32_t y = 0;
+    while (!prv_clears_corners(GSize(PBL_DISPLAY_WIDTH - 2 * x, PBL_DISPLAY_HEIGHT - 2 * y))) {
+      y++;
+    }
+    const GSize size = GSize(PBL_DISPLAY_WIDTH - 2 * x, PBL_DISPLAY_HEIGHT - 2 * y);
+    if ((int32_t)size.w * size.h > (int32_t)best.w * best.h) {
+      best = size;
+    }
+  }
+  return best;
+}
+#endif
+
+GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
+  const GSize size = prv_app_framebuffer_size(md);
+#if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW) && \
+    (CONFIG_PLATFORM_DISPLAY_CORNER_RADIUS > 0)
+  // Shown unscaled, an app that would reach into the rounded corners gets a screen that does not,
+  // and lays itself out on it
+  if (md->is_unprivileged &&
+      (shell_prefs_get_legacy_app_render_mode() == LegacyAppRenderMode_NativeFit) &&
+      !prv_clears_corners(size)) {
+    return prv_native_fit_size();
+  }
+#endif
+  return size;
 }
 
 ProcessAppSDKType process_metadata_get_app_sdk_type(const PebbleProcessMd *md) {

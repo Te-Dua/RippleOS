@@ -149,7 +149,7 @@ static bool prv_is_upscaled_app(const GSize *fb_size) {
     return false;
   }
 #if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
-  return shell_prefs_get_legacy_app_render_mode() >= LegacyAppRenderMode_ScalingNearest;
+  return legacy_app_render_mode_scales(shell_prefs_get_legacy_app_render_mode());
 #else
   return false;
 #endif

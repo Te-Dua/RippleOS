@@ -222,12 +222,13 @@ config APP_SCALING
 config APP_SCALING_DEFAULT_MODE
     int "Default Legacy App Display mode"
     depends on APP_SCALING
-    range 0 3
+    range 0 4
     default 1
     help
       Legacy App Display mode until one is chosen in Settings: 0 centres
       the app with a bezel, 1 scales it with nearest-neighbour, 2 scales
-      it bilinearly, 3 averages the app pixels each display pixel covers.
+      it bilinearly, 3 averages the app pixels each display pixel covers,
+      4 hands it a smaller screen that fits the display's rounded corners.
 
 config SDK_TABLE_PADDING
     int "Spare SDK table entries for apps from newer SDKs"

@@ -889,7 +889,7 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
   const int16_t disp_height = dst_bitmap.bounds.size.h;
   // Check if we should use scaling mode for legacy apps
   const LegacyAppRenderMode render_mode = shell_prefs_get_legacy_app_render_mode();
-  const bool should_scale_app = (render_mode >= LegacyAppRenderMode_ScalingNearest) ||
+  const bool should_scale_app = legacy_app_render_mode_scales(render_mode) ||
                                 fit->squish_for_peek ||
                                 (fit->shift_for_peek && fit->matches_display);
   if (should_scale_app) {

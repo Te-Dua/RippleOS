@@ -139,7 +139,7 @@ TouchAppCoordMap touch_app_coord_map(void) {
   }
 #if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
   // Mirror the compositor's own choice -- see compositor_scaled_app_fb_copy_offset().
-  return (shell_prefs_get_legacy_app_render_mode() >= LegacyAppRenderMode_ScalingNearest)
+  return legacy_app_render_mode_scales(shell_prefs_get_legacy_app_render_mode())
              ? TouchAppCoordMap_Scale
              : TouchAppCoordMap_Center;
 #else
