@@ -101,13 +101,15 @@ config ESP32C6_IRAM_SIZE
 # App RAM; see soc/esp32c3/Kconfig.defconfig for how the C3's was sized.
 config APP_RAM_ESP32C6_SEGMENT_SIZE
     int
-    default 161320
+    default 145000
     help
-      The C3 figure (95,784) plus 64 KiB taken from the kernel heap, which
-      peaks at about 42 KB of the ~131 KB left after the move. This SoC has
-      112 KiB more SRAM than the C3 and the framebuffer is smaller, so the
-      kernel side had ~150 KB idle while interpreted apps ran out of heap.
-      Re-measure the kernel heap peak before taking more.
+      The C3 figure (95,784) plus about 48 KiB taken from the kernel heap,
+      and still more than Emery's 135,168. Kernel code and data have grown
+      since this was 161,320: that left a 54.7 KB kernel heap with 32 KB
+      used at idle, 17.5 KB of it the BLE controller's, and a burst of
+      about 20 KB ran it out. At this size it is 70 KB. Measure the kernel
+      heap with CONFIG_MALLOC_INSTRUMENTATION and `sys heap kernel` before
+      taking more.
 
 config APP_RAM_ESP32C6_RUNTIME_SIZE
     int
