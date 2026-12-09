@@ -59,6 +59,11 @@ typedef struct {
   uint32_t lr;
   uint32_t uptime_s;    //!< How long the previous boot had run, if known
   char thread[12];
+  uint16_t data16;       //!< Out of memory: the request; watchdog: fed and active task masks
+  uint16_t oom_free;     //!< Out of memory: free in the heap
+  uint16_t oom_max_free; //!< Out of memory: largest free block
+  uint16_t reserved2;
+  uint32_t wdt_work; //!< Watchdog: the work item running on the stuck queue
 } Esp32c6ResetDetail;
 
 extern Esp32c6ResetDetail g_esp32c6_reset_detail[ESP32C6_RESET_HISTORY_LEN];

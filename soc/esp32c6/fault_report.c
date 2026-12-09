@@ -12,12 +12,8 @@
 #include "fault_report.h"
 
 #include "console/dbgserial.h"
-#include <pbl/kernel/delay.h>
-#include <pbl/logging/logging.h>
-#include <pbl/kernel/reboot.h>
 #include "process_management/arm_thumb_interp.h"
 #include "system/reboot_reason.h"
-#include <pbl/kernel/compiler.h>
 
 #include <inttypes.h>
 #include <stdbool.h>
@@ -25,7 +21,17 @@
 #include <string.h>
 
 #include <pbl/drivers/watchdog/esp32c6.h>
+#include <pbl/fs/fs.h>
+#include <pbl/kernel/compiler.h>
+#include <pbl/kernel/delay.h>
+#include <pbl/kernel/reboot.h>
+#include <pbl/kernel/time.h>
+#include <pbl/kernel/work.h>
+#include <pbl/logging/logging.h>
 #ifdef CONFIG_SHELL
+#include <stdio.h>
+
+#include <pbl/services/clock.h>
 #include <pbl/shell/shell.h>
 #endif
 
@@ -60,11 +66,17 @@ static void prv_record_reset_detail(void) {
   RebootReason reason;
   reboot_reason_get(&reason);
   d->reboot_code = reason.code;
+  d->data16 = reason.data16;
   if (reason.code == RebootReasonCode_Watchdog) {
     d->pc = reason.watchdog.stuck_task_pc;
     d->lr = reason.watchdog.stuck_task_lr;
+    d->wdt_work = reason.watchdog.stuck_task_callback;
   } else {
     d->lr = reason.extra.value;
+  }
+  if (reason.code == RebootReasonCode_OutOfMemory) {
+    d->oom_free = reason.heap_data.free_bytes;
+    d->oom_max_free = reason.heap_data.max_free_bytes;
   }
   if (g_esp32c6_fault_report.magic == ESP32C6_FAULT_REPORT_MAGIC) {
     d->reboot_code = (uint8_t)g_esp32c6_fault_report.reason_code;
@@ -256,6 +268,87 @@ void esp32c6_brownout_backoff_wait(void) {
   }
 }
 
+/* The .noinit history above is lost with power, so a battery run that ends
+ * flat takes the cause of every reboot in it along. A copy of each boot's
+ * detail goes to flash once the file system is up. */
+#define RESET_LOG_FILE     "/resetlog"
+#define RESET_LOG_RECORDS  32
+#define RESET_LOG_MAGIC    0x8E5E7106U
+#define RESET_LOG_DELAY_MS (10U * 1000U)
+
+typedef struct {
+  uint32_t magic;
+  uint32_t seq;
+  uint32_t time; //!< Wall clock when saved; 2010 until the phone sets it after a power loss
+  Esp32c6ResetDetail detail;
+} ResetLogRecord;
+
+//! Calls @p cb on each record, in file order. Returns the highest sequence number + 1.
+static uint32_t prv_reset_log_scan(void (*cb)(const ResetLogRecord *rec, void *arg), void *arg) {
+  struct pbl_fs_file fd;
+  if (pbl_fs_open(&fd, RESET_LOG_FILE, PBL_FS_O_READ) < 0) {
+    return 0;
+  }
+  uint32_t next_seq = 0;
+  ResetLogRecord rec;
+  for (uint32_t i = 0; i < RESET_LOG_RECORDS; i++) {
+    if (pbl_fs_read(&fd, &rec, sizeof(rec)) != (ssize_t)sizeof(rec)) {
+      break;
+    }
+    if (rec.magic != RESET_LOG_MAGIC) {
+      continue;
+    }
+    if (rec.seq + 1 > next_seq) {
+      next_seq = rec.seq + 1;
+    }
+    if (cb) {
+      cb(&rec, arg);
+    }
+  }
+  pbl_fs_close(&fd);
+  return next_seq;
+}
+
+static void prv_reset_log_save(struct pbl_work *work) {
+  if (g_esp32c6_reset_history.magic != ESP32C6_RESET_HISTORY_MAGIC ||
+      g_esp32c6_reset_history.count == 0) {
+    return;
+  }
+  const uint32_t n = g_esp32c6_reset_history.count - 1;
+  const ResetLogRecord rec = {
+    .magic = RESET_LOG_MAGIC,
+    .seq = prv_reset_log_scan(nullptr, nullptr),
+    .time = (uint32_t)pbl_realtime(),
+    .detail = g_esp32c6_reset_detail[n % ESP32C6_RESET_HISTORY_LEN],
+  };
+
+  struct pbl_fs_file fd;
+  int ret = pbl_fs_open(&fd, RESET_LOG_FILE, PBL_FS_O_RDWR | PBL_FS_O_CREATE);
+  if (ret == 0 && pbl_fs_size(&fd) != (off_t)(RESET_LOG_RECORDS * sizeof(rec))) {
+    // New, or written with another record layout: start over
+    pbl_fs_close(&fd);
+    (void)pbl_fs_unlink(RESET_LOG_FILE);
+    ret = pbl_fs_open(&fd, RESET_LOG_FILE, PBL_FS_O_RDWR | PBL_FS_O_CREATE);
+    if (ret == 0) {
+      ret = pbl_fs_truncate(&fd, RESET_LOG_RECORDS * sizeof(rec));
+      if (ret < 0) {
+        pbl_fs_close(&fd);
+      }
+    }
+  }
+  if (ret < 0) {
+    PBL_LOG_ERR("Could not open the reset log: %d", ret);
+    return;
+  }
+  if (pbl_fs_seek(&fd, (off_t)((rec.seq % RESET_LOG_RECORDS) * sizeof(rec)), PBL_FS_SEEK_SET) < 0 ||
+      pbl_fs_write(&fd, &rec, sizeof(rec)) != (ssize_t)sizeof(rec)) {
+    PBL_LOG_ERR("Could not write the reset log");
+  }
+  pbl_fs_close(&fd);
+}
+
+static PBL_DELAYED_WORK_DEFINE(s_reset_log_work, prv_reset_log_save);
+
 void esp32c6_report_boot_diagnostics(void) {
   /* Reported here rather than beside the boot banner: the banner is written
    * before the USB Serial/JTAG re-enumerates, so in a fast reboot loop -- which
@@ -270,6 +363,8 @@ void esp32c6_report_boot_diagnostics(void) {
   // A guest app that wedges the watch faults nothing and logs nothing -- the USB endpoint stops
   // being drained, so the interpreter's heartbeat never reaches a host. Its breadcrumb does.
   arm_interp_report_last_crumb();
+
+  pbl_delayed_work_schedule(&pbl_sys_workq, &s_reset_log_work, PBL_MSEC(RESET_LOG_DELAY_MS));
 }
 
 #ifdef CONFIG_SHELL
@@ -286,6 +381,28 @@ static const char *prv_cause_name(uint8_t cause) {
   }
 }
 
+#define CODES_HELP                                                                        \
+  "code is the RebootReasonCode, 16 watchdog, 17 assert, 19 hard fault, 23 event queue, " \
+  "25 out of memory"
+
+static void prv_print_detail(const struct pbl_shell *sh, const char *prefix,
+                             const Esp32c6ResetDetail *d) {
+  pbl_shell_print(sh, "%s 0x%02x %-14s code %2u pc 0x%08" PRIx32 " lr 0x%08" PRIx32, prefix,
+                  d->cause, prv_cause_name(d->cause), d->reboot_code, d->pc, d->lr);
+  if (d->isr_depth != 0) {
+    pbl_shell_print(sh, "    hung in %s%.*s after %" PRIu32 " s up",
+                    d->isr_depth > 1 ? "an interrupt over " : "", (int)sizeof(d->thread), d->thread,
+                    d->uptime_s);
+  }
+  if (d->reboot_code == RebootReasonCode_OutOfMemory) {
+    pbl_shell_print(sh, "    out of memory asking for %u bytes, %u free, largest block %u",
+                    d->data16, d->oom_free, d->oom_max_free);
+  } else if (d->reboot_code == RebootReasonCode_Watchdog) {
+    pbl_shell_print(sh, "    tasks fed 0x%02x of active 0x%02x, work 0x%08" PRIx32,
+                    d->data16 & 0xffU, d->data16 >> 8, d->wdt_work);
+  }
+}
+
 static int prv_cmd_resets(const struct pbl_shell *sh, size_t argc, char **argv) {
   if (g_esp32c6_reset_history.magic != ESP32C6_RESET_HISTORY_MAGIC) {
     return 0;
@@ -293,22 +410,44 @@ static int prv_cmd_resets(const struct pbl_shell *sh, size_t argc, char **argv) 
   const uint32_t total = g_esp32c6_reset_history.count;
   const uint32_t shown = total < ESP32C6_RESET_HISTORY_LEN ? total : ESP32C6_RESET_HISTORY_LEN;
 
-  pbl_shell_print(sh, "newest first; code is the RebootReasonCode, 16 watchdog, 17 assert, "
-                      "19 hard fault, 23 event queue, 25 out of memory");
+  pbl_shell_print(sh, "newest first; " CODES_HELP);
   for (uint32_t i = 0; i < shown; i++) {
     const uint32_t n = total - 1 - i;
-    const Esp32c6ResetDetail *d = &g_esp32c6_reset_detail[n % ESP32C6_RESET_HISTORY_LEN];
-    pbl_shell_print(sh, "#%" PRIu32 " 0x%02x %-14s code %2u pc 0x%08" PRIx32 " lr 0x%08" PRIx32, n,
-                    d->cause, prv_cause_name(d->cause), d->reboot_code, d->pc, d->lr);
-    if (d->isr_depth != 0) {
-      pbl_shell_print(sh, "    hung in %s%.*s after %" PRIu32 " s up",
-                      d->isr_depth > 1 ? "an interrupt over " : "", (int)sizeof(d->thread),
-                      d->thread, d->uptime_s);
-    }
+    char prefix[12];
+    snprintf(prefix, sizeof(prefix), "#%" PRIu32, n);
+    prv_print_detail(sh, prefix, &g_esp32c6_reset_detail[n % ESP32C6_RESET_HISTORY_LEN]);
+  }
+  return 0;
+}
+
+typedef struct {
+  const struct pbl_shell *sh;
+  uint32_t seq;
+} ResetLogPrint;
+
+static void prv_reset_log_find(const ResetLogRecord *rec, void *arg) {
+  ResetLogPrint *p = arg;
+  if (rec->seq == p->seq) {
+    char prefix[TIME_STRING_BUFFER_SIZE];
+    time_t_to_string(prefix, (time_t)rec->time);
+    prv_print_detail(p->sh, prefix, &rec->detail);
+  }
+}
+
+static int prv_cmd_resetlog(const struct pbl_shell *sh, size_t argc, char **argv) {
+  const uint32_t next_seq = prv_reset_log_scan(nullptr, nullptr);
+  const uint32_t first = next_seq > RESET_LOG_RECORDS ? next_seq - RESET_LOG_RECORDS : 0;
+
+  pbl_shell_print(sh, "oldest first; " CODES_HELP);
+  for (uint32_t seq = first; seq < next_seq; seq++) {
+    ResetLogPrint p = {.sh = sh, .seq = seq};
+    (void)prv_reset_log_scan(prv_reset_log_find, &p);
   }
   return 0;
 }
 
 PBL_SHELL_SUBCMD_ADD(sub_sys, resets, nullptr, "Recent resets and where each came from",
                      prv_cmd_resets, 0, 0);
+PBL_SHELL_SUBCMD_ADD(sub_sys, resetlog, nullptr, "Reset causes saved in flash, across power loss",
+                     prv_cmd_resetlog, 0, 0);
 #endif
