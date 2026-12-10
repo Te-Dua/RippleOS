@@ -108,6 +108,9 @@ static uint16_t s_backlight_color_sunset_minute = BACKLIGHT_COLOR_DEFAULT_SUNSET
 #define PREF_KEY_BACKLIGHT_MOTION "lightMotion"
 static bool s_backlight_motion_enabled = true;
 
+#define PREF_KEY_MOTION_SENSOR "motionSensor"
+static bool s_motion_sensor_enabled = true;
+
 #define PREF_KEY_BACKLIGHT_TOUCH "lightTouch"
 static uint8_t s_backlight_touch_wake = BacklightTouchWake_DoubleTap;
 
@@ -534,6 +537,14 @@ static bool prv_set_s_backlight_color_sunset_minute(uint16_t *minute) {
 static bool prv_set_s_backlight_motion_enabled(bool *enabled) {
   s_backlight_motion_enabled = *enabled;
   accel_manager_set_motion_backlight_enabled(*enabled);
+  return true;
+}
+
+static bool prv_set_s_motion_sensor_enabled(bool *enabled) {
+  s_motion_sensor_enabled = *enabled;
+#if !defined(CONFIG_RISCV) || !defined(CONFIG_ACCEL_SIM)
+  accel_manager_set_user_allowed(*enabled);
+#endif
   return true;
 }
 
@@ -1346,6 +1357,7 @@ void shell_prefs_init(void) {
 
   // Subscribe to shake events for motion backlight only if the setting is enabled
   accel_manager_set_motion_backlight_enabled(s_backlight_motion_enabled);
+  accel_manager_set_user_allowed(s_motion_sensor_enabled);
 #endif
 
 #ifdef CONFIG_TOUCH
@@ -1717,6 +1729,14 @@ bool backlight_is_motion_enabled(void) {
 
 void backlight_set_motion_enabled(bool enable) {
   prv_pref_set(PREF_KEY_BACKLIGHT_MOTION, &enable, sizeof(enable));
+}
+
+bool motion_sensor_is_enabled(void) {
+  return s_motion_sensor_enabled;
+}
+
+void motion_sensor_set_enabled(bool enable) {
+  prv_pref_set(PREF_KEY_MOTION_SENSOR, &enable, sizeof(enable));
 }
 
 BacklightTouchWake backlight_get_touch_wake(void) {

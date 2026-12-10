@@ -138,6 +138,11 @@ void backlight_set_sunset_minute(uint16_t minute);
 bool backlight_is_motion_enabled(void);
 void backlight_set_motion_enabled(bool enable);
 
+// The user's switch for the accelerometer: off keeps it powered down, gestures, wake on motion
+// and step counting with it.
+bool motion_sensor_is_enabled(void);
+void motion_sensor_set_enabled(bool enable);
+
 // The backlight touch wake setting is used by the kernel event loop to decide
 // whether touch gestures wake the backlight, and if so which gesture (single
 // tap or double tap).

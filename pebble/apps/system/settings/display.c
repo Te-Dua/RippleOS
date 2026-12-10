@@ -591,6 +591,7 @@ enum SettingsDisplayItem {
   SettingsDisplayTouchScroll,
   SettingsDisplayTouchAppScale,
 #endif
+  SettingsDisplayMotionSensor,
 #ifdef CONFIG_ORIENTATION_MANAGER
   SettingsDisplayOrientation,
 #endif
@@ -672,6 +673,9 @@ static void prv_display_select_click_cb(SettingsCallbacks *context, uint16_t row
       touch_set_app_scale_enabled(!touch_app_scale_is_enabled());
       break;
 #endif
+    case SettingsDisplayMotionSensor:
+      motion_sensor_set_enabled(!motion_sensor_is_enabled());
+      break;
 #ifdef CONFIG_ORIENTATION_MANAGER
     case SettingsDisplayOrientation:
       prv_display_orientation_menu_push((SettingsDisplayData *)context);
@@ -729,6 +733,11 @@ static void prv_display_draw_row_cb(SettingsCallbacks *context, GContext *ctx,
       subtitle = touch_app_scale_is_enabled() ? pbl_i18n_noop("On") : pbl_i18n_noop("Off");
       break;
 #endif
+    case SettingsDisplayMotionSensor:
+      /// The accelerometer: raise to wake, shake, step counting
+      title = pbl_i18n_noop("Motion Sensor");
+      subtitle = motion_sensor_is_enabled() ? pbl_i18n_noop("On") : pbl_i18n_noop("Off");
+      break;
 #ifdef CONFIG_ORIENTATION_MANAGER
     case SettingsDisplayOrientation:
       title = pbl_i18n_noop("Orientation");
