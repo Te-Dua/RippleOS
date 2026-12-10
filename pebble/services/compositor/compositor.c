@@ -425,6 +425,7 @@ static bool prv_app_source_allowed(void) {
 }
 
 bool compositor_get_app_source(CompositorAppSource *src) {
+#if PBL_COLOR && defined(CONFIG_APP_SCALING_DISPLAY_RES) && !defined(CONFIG_RECOVERY_FW)
   if (!s_app_source_active) {
     return false;
   }
@@ -438,6 +439,9 @@ bool compositor_get_app_source(CompositorAppSource *src) {
                LegacyAppRenderMode_ScalingSmooth),
   };
   return true;
+#else
+  return false;
+#endif
 }
 
 static bool prv_should_render(void) {
