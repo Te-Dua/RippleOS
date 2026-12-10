@@ -36,6 +36,12 @@ extern char pbl_riscv_vectors[];
 //! for whichever line carries the tick. The SoC owns both facts.
 __attribute__((weak)) void pbl_riscv_soc_irq(uint32_t line) { (void)line; }
 
+//! Called by idle on every pass, interrupts masked, whether or not it then
+//! sleeps: a tick whose alarm was lost leaves idle spinning on a timeout the
+//! kernel thinks is due, and the SoC can restart it from here.
+__attribute__((weak)) void pbl_riscv_soc_idle_check(void) {
+}
+
 //! Reports a synchronous exception. The firmware replaces this with its own
 //! handler, which dumps the fault and reboots; the default is here so the
 //! kernel links on its own.
@@ -248,6 +254,7 @@ void arch_start(void) {
 void arch_idle(pbl_tick_t max_ticks) {
   // With MIE clear an interrupt still ends wfi, but only runs once it is set again.
   __asm volatile("csrci mstatus, 8" ::: "memory");
+  pbl_riscv_soc_idle_check();
   if (sched_idle_confirm()) {
     // Read again under the mask: a thread that ran since the idle thread's
     // read may have set a nearer timeout, and sleeping to the old one loses it.
