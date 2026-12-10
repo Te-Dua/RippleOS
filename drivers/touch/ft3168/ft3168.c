@@ -98,6 +98,17 @@ PBL_LOG_MODULE_DEFINE(driver_touch_ft3168, CONFIG_DRIVER_TOUCH_LOG_LEVEL);
  */
 #define FT3168_REARM_DELAY_MS   0
 
+/*
+ * With the screen dark, a contact that outlasts a tap can only end as a swipe
+ * or nothing, and a sleeve or a blanket resting on the glass is such a contact:
+ * worn, it kept the chip reporting 24 times a second for hours, each one a wake
+ * and an I2C read. Past this long, read it at the slow rate instead. Reports
+ * closer together than the gap count as one burst.
+ */
+#define FT3168_DARK_BURST_MS 1000
+#define FT3168_DARK_POLL_MS  500
+#define FT3168_BURST_GAP_MS  1000
+
 static bool s_enabled;
 static bool s_tick_running;
 static PBL_MUTEX_DEFINE(s_i2c_lock);
@@ -224,6 +235,32 @@ static void prv_read_work(struct pbl_work *work) {
 
 static PBL_WORK_DEFINE(s_read, prv_read_work);
 
+static uint64_t s_burst_start_ticks;
+static uint64_t s_last_sample_ticks;
+
+static void prv_poll_work(struct pbl_work *work) {
+  if (s_enabled) {
+    prv_process_pending_messages(nullptr);
+  }
+}
+
+static PBL_DELAYED_WORK_DEFINE(s_poll, prv_poll_work);
+
+static uint32_t prv_ticks_to_ms(uint64_t ticks) {
+  return (uint32_t)((ticks * 1000) / PBL_TICK_HZ);
+}
+
+//! Notes a report, and returns whether this burst has gone on long enough in the dark.
+static bool prv_dark_burst(void) {
+  const uint64_t now = pbl_uptime_ticks();
+  if (s_last_sample_ticks == 0 ||
+      prv_ticks_to_ms(now - s_last_sample_ticks) > FT3168_BURST_GAP_MS) {
+    s_burst_start_ticks = now;
+  }
+  s_last_sample_ticks = now;
+  return prv_ticks_to_ms(now - s_burst_start_ticks) >= FT3168_DARK_BURST_MS && !light_is_on();
+}
+
 static void prv_exti_cb(void) {
   g_ft3168_irqs++;
   /* Mask first: the chip holds INT asserted for as long as there is data, so
@@ -233,7 +270,15 @@ static void prv_exti_cb(void) {
 }
 
 static void prv_rearm(void) {
-  if (FT3168_REARM_DELAY_MS > 0) {
+  if (prv_dark_burst()) {
+    /* Masked until then. While a contact lasts, the poll reads it, since the
+     * lift's own report would be missed; otherwise the next report will do. */
+    if (s_contact_active) {
+      pbl_delayed_work_reschedule(&pbl_sys_workq, &s_poll, PBL_MSEC(FT3168_DARK_POLL_MS));
+    } else {
+      pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_rearm, PBL_MSEC(FT3168_DARK_POLL_MS));
+    }
+  } else if (FT3168_REARM_DELAY_MS > 0) {
     pbl_delayed_work_reschedule(&pbl_sys_workq_high, &s_rearm, PBL_MSEC(FT3168_REARM_DELAY_MS));
   } else {
     /* Straight back on: this runs at the end of the read, on the system work queue,
