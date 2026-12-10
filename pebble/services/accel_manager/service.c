@@ -90,6 +90,11 @@ static uint64_t s_last_empty_timestamp_ms = 0;
 //! RunLevel_BareMinimum), the accelerometer hardware is powered down and callbacks are ignored.
 static bool s_enabled = true;
 
+//! What the runlevel asks for, and whether the user allows the sensor at all. The accelerometer
+//! runs only when both do.
+static bool s_runlevel_enabled = true;
+static bool s_user_allowed = true;
+
 //! Whether the kernel is subscribed to shake events for the motion backlight feature.
 static bool s_motion_backlight_subscribed = false;
 
@@ -105,7 +110,9 @@ static void prv_shake_add_subscriber_cb(PebbleTask task) {
   {
     if (++s_shake_subscribers_count == 1) {
       PBL_LOG_DBG("Starting accel shake service");
-      pbl_accel_set_shake_detection(ACCEL, true);
+      if (s_enabled) {
+        pbl_accel_set_shake_detection(ACCEL, true);
+      }
       prv_setup_subsampling(pbl_accel_get_sampling_interval(ACCEL));
     }
   }
@@ -118,7 +125,9 @@ static void prv_shake_remove_subscriber_cb(PebbleTask task) {
     PBL_ASSERTN(s_shake_subscribers_count > 0);
     if (--s_shake_subscribers_count == 0) {
       PBL_LOG_DBG("Stopping accel shake service");
-      pbl_accel_set_shake_detection(ACCEL, false);
+      if (s_enabled) {
+        pbl_accel_set_shake_detection(ACCEL, false);
+      }
       prv_setup_subsampling(pbl_accel_get_sampling_interval(ACCEL));
     }
   }
@@ -130,7 +139,9 @@ static void prv_double_tap_add_subscriber_cb(PebbleTask task) {
 
   if (++s_double_tap_subscribers_count == 1) {
     PBL_LOG_DBG("Starting accel double tap service");
-    pbl_accel_set_double_tap_detection(ACCEL, true);
+    if (s_enabled) {
+      pbl_accel_set_double_tap_detection(ACCEL, true);
+    }
     prv_setup_subsampling(pbl_accel_get_sampling_interval(ACCEL));
   }
 
@@ -143,7 +154,9 @@ static void prv_double_tap_remove_subscriber_cb(PebbleTask task) {
   PBL_ASSERTN(s_double_tap_subscribers_count > 0);
   if (--s_double_tap_subscribers_count == 0) {
     PBL_LOG_DBG("Stopping accel double tap service");
-    pbl_accel_set_double_tap_detection(ACCEL, false);
+    if (s_enabled) {
+      pbl_accel_set_double_tap_detection(ACCEL, false);
+    }
     prv_setup_subsampling(pbl_accel_get_sampling_interval(ACCEL));
   }
 
@@ -227,6 +240,10 @@ static void prv_setup_subsampling(uint32_t sampling_interval) {
 //! sampling rate and max number of samples which can be batched). If there are no
 //! subscribers, chooses the lowest power configuration settings
 static void prv_update_driver_config(void) {
+  // Disabled, the hardware stays off; enabling configures it from the subscribers again.
+  if (!s_enabled) {
+    return;
+  }
   // TODO: Add low power support
   uint32_t lowest_interval_us;
   uint32_t max_n_samples;
@@ -681,8 +698,7 @@ PBL_SYSCALL(bool, sys_accel_manager_consume_samples, (VAL, AccelManagerState *, 
  * TODO: APIs that still need to be implemented
  */
 
-void accel_manager_enable(bool on) {
-  pbl_accel_lock(ACCEL);
+static void prv_apply_enabled(bool on) {
   bool prev = s_enabled;
   s_enabled = on;
   if (on && !prev) {
@@ -699,6 +715,19 @@ void accel_manager_enable(bool on) {
     pbl_accel_set_shake_detection(ACCEL, false);
     pbl_accel_set_double_tap_detection(ACCEL, false);
   }
+}
+
+void accel_manager_enable(bool on) {
+  pbl_accel_lock(ACCEL);
+  s_runlevel_enabled = on;
+  prv_apply_enabled(s_runlevel_enabled && s_user_allowed);
+  pbl_accel_unlock(ACCEL);
+}
+
+void accel_manager_set_user_allowed(bool allowed) {
+  pbl_accel_lock(ACCEL);
+  s_user_allowed = allowed;
+  prv_apply_enabled(s_runlevel_enabled && s_user_allowed);
   pbl_accel_unlock(ACCEL);
 }
 
@@ -945,6 +974,8 @@ void test_accel_manager_reset(void) {
   s_double_tap_subscribers_count = 0;
   s_motion_backlight_subscribed = false;
   s_enabled = true;
+  s_runlevel_enabled = true;
+  s_user_allowed = true;
 }
 
 #endif

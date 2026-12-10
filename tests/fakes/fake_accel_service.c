@@ -92,3 +92,6 @@ int accel_session_set_samples_per_update(AccelServiceState *session, uint32_t sa
 
 void accel_manager_set_motion_backlight_enabled(bool enabled) {
 }
+
+void accel_manager_set_user_allowed(bool allowed) {
+}

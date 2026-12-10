@@ -64,6 +64,16 @@ void accel_manager_init(void);
 void accel_manager_enable(bool on);
 
 /**
+ * @brief Allow or forbid the accelerometer, whatever the runlevel asks for.
+ *
+ * The user's switch: while forbidden, the hardware stays off and subscribers get nothing, as
+ * with accel_manager_enable(false).
+ *
+ * @param allowed false to keep the accelerometer off.
+ */
+void accel_manager_set_user_allowed(bool allowed);
+
+/**
  * @brief Enable or disable the kernel's shake subscription for the motion backlight.
  *
  * When disabled, shake detection is only active if apps have subscribed.
