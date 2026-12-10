@@ -77,6 +77,7 @@ static const char *s_syncable_settings[] = {
   "lightPreset",
 #ifdef CONFIG_APP_SCALING
   "legacyAppRenderMode",
+  "legacyFaceRenderMode",
 #endif
 #ifdef CONFIG_BACKLIGHT_HAS_COLOR
   "lightColor",

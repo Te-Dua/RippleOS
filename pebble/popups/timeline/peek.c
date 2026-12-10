@@ -180,7 +180,8 @@ static bool prv_is_upscaled_app(void) {
   }
 #if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
   // On platforms that support scaling mode, check the preference
-  return legacy_app_render_mode_scales(shell_prefs_get_legacy_app_render_mode());
+  return legacy_app_render_mode_scales(
+      shell_prefs_get_legacy_render_mode(app_manager_is_watchface_running()));
 #else
   return false; // Other platforms use bezel mode only
 #endif

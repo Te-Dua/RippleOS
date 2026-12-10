@@ -32,6 +32,8 @@ static_assert(sizeof(PreferredContentSize) == sizeof(s_content_size),
 #ifdef CONFIG_APP_SCALING
 #define PREF_KEY_LEGACY_APP_RENDER_MODE "legacyAppRenderMode"
 static uint8_t s_legacy_app_render_mode = CONFIG_APP_SCALING_DEFAULT_MODE;
+#define PREF_KEY_LEGACY_FACE_RENDER_MODE "legacyFaceRenderMode"
+static uint8_t s_legacy_face_render_mode = CONFIG_APP_SCALING_DEFAULT_MODE;
 #endif
 
 void shell_prefs_init(void) {
@@ -348,6 +350,15 @@ LegacyAppRenderMode shell_prefs_get_legacy_app_render_mode(void) {
 void shell_prefs_set_legacy_app_render_mode(LegacyAppRenderMode mode) {
   uint8_t mode_value = (uint8_t)mode;
   prv_pref_set(PREF_KEY_LEGACY_APP_RENDER_MODE, &mode_value, sizeof(mode_value));
+}
+
+LegacyAppRenderMode shell_prefs_get_legacy_face_render_mode(void) {
+  return (LegacyAppRenderMode)s_legacy_face_render_mode;
+}
+
+void shell_prefs_set_legacy_face_render_mode(LegacyAppRenderMode mode) {
+  uint8_t mode_value = (uint8_t)mode;
+  prv_pref_set(PREF_KEY_LEGACY_FACE_RENDER_MODE, &mode_value, sizeof(mode_value));
 }
 #endif
 

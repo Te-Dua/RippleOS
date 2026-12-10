@@ -411,7 +411,8 @@ static void prv_send_did_focus_event(bool in_focus) {
 //! Whether the display driver may scale the app frame being sent: scaled, Smooth or Nearest, alone.
 static bool prv_app_source_allowed(void) {
 #if PBL_COLOR && defined(CONFIG_APP_SCALING_DISPLAY_RES) && !defined(CONFIG_RECOVERY_FW)
-  const LegacyAppRenderMode mode = shell_prefs_get_legacy_app_render_mode();
+  const LegacyAppRenderMode mode =
+      shell_prefs_get_legacy_render_mode(app_manager_is_watchface_running());
   if ((s_state != CompositorState_App) || ((mode != LegacyAppRenderMode_ScalingSmooth) &&
                                            (mode != LegacyAppRenderMode_ScalingNearest))) {
     return false;
@@ -433,7 +434,8 @@ bool compositor_get_app_source(CompositorAppSource *src) {
     .row_size = app.row_size_bytes,
     .size = app.bounds.size,
     .frame = compositor_get_scaled_app_frame(app.bounds.size),
-    .smooth = (shell_prefs_get_legacy_app_render_mode() == LegacyAppRenderMode_ScalingSmooth),
+    .smooth = (shell_prefs_get_legacy_render_mode(app_manager_is_watchface_running()) ==
+               LegacyAppRenderMode_ScalingSmooth),
   };
   return true;
 }
@@ -923,7 +925,8 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
   const int16_t disp_width = dst_bitmap.bounds.size.w;
   const int16_t disp_height = dst_bitmap.bounds.size.h;
   // Check if we should use scaling mode for legacy apps
-  const LegacyAppRenderMode render_mode = shell_prefs_get_legacy_app_render_mode();
+  const LegacyAppRenderMode render_mode =
+      shell_prefs_get_legacy_render_mode(app_manager_is_watchface_running());
   const bool should_scale_app = legacy_app_render_mode_scales(render_mode) ||
                                 fit->squish_for_peek ||
                                 (fit->shift_for_peek && fit->matches_display);

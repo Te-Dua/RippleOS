@@ -316,6 +316,15 @@ static inline bool legacy_app_render_mode_scales(LegacyAppRenderMode mode) {
 
 LegacyAppRenderMode shell_prefs_get_legacy_app_render_mode(void);
 void shell_prefs_set_legacy_app_render_mode(LegacyAppRenderMode mode);
+
+//! Watchfaces have their own mode: a face is looked at, an app is used.
+LegacyAppRenderMode shell_prefs_get_legacy_face_render_mode(void);
+void shell_prefs_set_legacy_face_render_mode(LegacyAppRenderMode mode);
+
+static inline LegacyAppRenderMode shell_prefs_get_legacy_render_mode(bool watchface) {
+  return watchface ? shell_prefs_get_legacy_face_render_mode()
+                   : shell_prefs_get_legacy_app_render_mode();
+}
 #endif
 
 #ifdef CONFIG_ORIENTATION_MANAGER

@@ -410,7 +410,8 @@ GSize process_metadata_get_app_framebuffer_size(const PebbleProcessMd *md) {
   // Shown unscaled, an app that would reach into the rounded corners gets a screen that does not,
   // and lays itself out on it
   if (md->is_unprivileged &&
-      (shell_prefs_get_legacy_app_render_mode() == LegacyAppRenderMode_NativeFit) &&
+      (shell_prefs_get_legacy_render_mode(md->process_type == ProcessTypeWatchface) ==
+       LegacyAppRenderMode_NativeFit) &&
       !prv_clears_corners(size)) {
     return prv_native_fit_size();
   }

@@ -332,12 +332,19 @@ static void prv_legacy_app_mode_menu_select(OptionMenu *option_menu, int selecti
   app_window_stack_remove(&option_menu->window, true /*animated*/);
 }
 
-static void prv_legacy_app_mode_menu_push(SettingsDisplayData *data) {
-  const int index = (int)shell_prefs_get_legacy_app_render_mode();
+static void prv_legacy_face_mode_menu_select(OptionMenu *option_menu, int selection,
+                                             void *context) {
+  shell_prefs_set_legacy_face_render_mode((LegacyAppRenderMode)selection);
+  app_window_stack_remove(&option_menu->window, true /*animated*/);
+}
+
+static void prv_legacy_mode_menu_push(SettingsDisplayData *data, bool watchface) {
+  const int index = (int)shell_prefs_get_legacy_render_mode(watchface);
   const OptionMenuCallbacks callbacks = {
-    .select = prv_legacy_app_mode_menu_select,
+    .select = watchface ? prv_legacy_face_mode_menu_select : prv_legacy_app_mode_menu_select,
   };
-  const char *title = pbl_i18n_noop("Legacy App Display");
+  const char *title =
+      watchface ? pbl_i18n_noop("Legacy Watchface Display") : pbl_i18n_noop("Legacy App Display");
   settings_option_menu_push(title, OptionMenuContentType_SingleLine, index, &callbacks,
                             PBL_ARRAY_SIZE(s_legacy_app_mode_labels), false /* icons_enabled */,
                             s_legacy_app_mode_labels, data);
@@ -599,6 +606,7 @@ enum SettingsDisplayItem {
   SettingsDisplayLanguage,
 #ifdef CONFIG_APP_SCALING
   SettingsDisplayLegacyAppMode,
+  SettingsDisplayLegacyFaceMode,
 #endif
   NumSettingsDisplayItems
 };
@@ -689,7 +697,10 @@ static void prv_display_select_click_cb(SettingsCallbacks *context, uint16_t row
       break;
 #ifdef CONFIG_APP_SCALING
     case SettingsDisplayLegacyAppMode:
-      prv_legacy_app_mode_menu_push((SettingsDisplayData *)context);
+      prv_legacy_mode_menu_push((SettingsDisplayData *)context, false /* watchface */);
+      break;
+    case SettingsDisplayLegacyFaceMode:
+      prv_legacy_mode_menu_push((SettingsDisplayData *)context, true /* watchface */);
       break;
 #endif
     default:
@@ -760,6 +771,10 @@ static void prv_display_draw_row_cb(SettingsCallbacks *context, GContext *ctx,
     case SettingsDisplayLegacyAppMode:
       title = pbl_i18n_noop("Legacy Apps");
       subtitle = s_legacy_app_mode_labels[shell_prefs_get_legacy_app_render_mode()];
+      break;
+    case SettingsDisplayLegacyFaceMode:
+      title = pbl_i18n_noop("Legacy Watchfaces");
+      subtitle = s_legacy_app_mode_labels[shell_prefs_get_legacy_face_render_mode()];
       break;
 #endif
     default:

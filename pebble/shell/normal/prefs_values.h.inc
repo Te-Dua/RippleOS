@@ -75,6 +75,7 @@
   PREFS_MACRO(PREF_KEY_ALS_THRESHOLD_MIGRATED_V2, s_als_threshold_migrated_v2)
 #ifdef CONFIG_APP_SCALING
   PREFS_MACRO(PREF_KEY_LEGACY_APP_RENDER_MODE, s_legacy_app_render_mode)
+  PREFS_MACRO(PREF_KEY_LEGACY_FACE_RENDER_MODE, s_legacy_face_render_mode)
 #endif
 
   PREFS_MACRO(PREF_KEY_THEME_HIGHLIGHT_COLOR, s_theme_highlight_color)

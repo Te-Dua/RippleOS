@@ -360,6 +360,7 @@ static uint8_t s_timeline_peek_unsupported_face_mode = TimelinePeekUnsupportedFa
 #define PREF_KEY_ALS_THRESHOLD_MIGRATED_V2 "alsThresholdMigratedV2"
 #ifdef CONFIG_APP_SCALING
 #define PREF_KEY_LEGACY_APP_RENDER_MODE "legacyAppRenderMode"
+#define PREF_KEY_LEGACY_FACE_RENDER_MODE "legacyFaceRenderMode"
 #endif
 static bool s_coredump_on_request_enabled = false;
 static bool s_accel_shake_log_info_enabled = false;
@@ -369,6 +370,7 @@ static bool s_als_threshold_migrated_v1 = false;
 static bool s_als_threshold_migrated_v2 = false;
 #ifdef CONFIG_APP_SCALING
 static uint8_t s_legacy_app_render_mode = CONFIG_APP_SCALING_DEFAULT_MODE;
+static uint8_t s_legacy_face_render_mode = CONFIG_APP_SCALING_DEFAULT_MODE;
 #endif
 
 #define PREF_KEY_THEME_HIGHLIGHT_COLOR "themeHighlightColor"
@@ -1000,6 +1002,14 @@ static bool prv_set_s_legacy_app_render_mode(uint8_t *mode) {
     return false; // Invalid value
   }
   s_legacy_app_render_mode = *mode;
+  return true;
+}
+
+static bool prv_set_s_legacy_face_render_mode(uint8_t *mode) {
+  if (*mode >= LegacyAppRenderModeCount) {
+    return false;
+  }
+  s_legacy_face_render_mode = *mode;
   return true;
 }
 #endif
@@ -2540,6 +2550,15 @@ LegacyAppRenderMode shell_prefs_get_legacy_app_render_mode(void) {
 void shell_prefs_set_legacy_app_render_mode(LegacyAppRenderMode mode) {
   uint8_t mode_value = (uint8_t)mode;
   prv_pref_set(PREF_KEY_LEGACY_APP_RENDER_MODE, &mode_value, sizeof(mode_value));
+}
+
+LegacyAppRenderMode shell_prefs_get_legacy_face_render_mode(void) {
+  return (LegacyAppRenderMode)s_legacy_face_render_mode;
+}
+
+void shell_prefs_set_legacy_face_render_mode(LegacyAppRenderMode mode) {
+  uint8_t mode_value = (uint8_t)mode;
+  prv_pref_set(PREF_KEY_LEGACY_FACE_RENDER_MODE, &mode_value, sizeof(mode_value));
 }
 #endif
 

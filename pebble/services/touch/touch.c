@@ -18,6 +18,7 @@
 #include <kernel/event_loop.h>
 #include <kernel/events.h>
 #include <kernel/pebble_tasks.h>
+#include <process_management/app_manager.h>
 #include <shell/prefs.h>
 #include <syscall/syscall.h>
 
@@ -139,7 +140,8 @@ TouchAppCoordMap touch_app_coord_map(void) {
   }
 #if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
   // Mirror the compositor's own choice -- see compositor_scaled_app_fb_copy_offset().
-  return legacy_app_render_mode_scales(shell_prefs_get_legacy_app_render_mode())
+  return legacy_app_render_mode_scales(
+             shell_prefs_get_legacy_render_mode(app_manager_is_watchface_running()))
              ? TouchAppCoordMap_Scale
              : TouchAppCoordMap_Center;
 #else
