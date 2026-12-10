@@ -53,6 +53,10 @@ Esp32c3ResetHistory g_esp32c6_reset_history PBL_SECTION(".noinit");
 
 Esp32c6ResetDetail g_esp32c6_reset_detail[ESP32C6_RESET_HISTORY_LEN] PBL_SECTION(".noinit");
 
+//! The tick's state when the watchdog caught the last boot hung, if it did.
+static struct esp32c6_tick_state s_hang_tick;
+static bool s_have_hang_tick;
+
 //! Fills in this boot's entry from whichever record the last one left: the
 //! watchdog's, a fault's, or the reason the firmware gave for restarting.
 //! Before those are reported, which clears them.
@@ -90,6 +94,8 @@ static void prv_record_reset_detail(void) {
     d->lr = g_esp32c6_hang.ra;
     d->uptime_s = g_esp32c6_hang.uptime_s;
     memcpy(d->thread, g_esp32c6_hang.thread, sizeof(d->thread) - 1);
+    s_hang_tick = g_esp32c6_hang.tick;
+    s_have_hang_tick = true;
     g_esp32c6_hang.magic = 0;
   }
 }
@@ -417,6 +423,17 @@ static void prv_print_detail(const struct pbl_shell *sh, const char *prefix,
   }
 }
 
+static void prv_print_tick(const struct pbl_shell *sh, const char *title,
+                           const struct esp32c6_tick_state *t) {
+  pbl_shell_print(sh, "%s", title);
+  pbl_shell_print(sh, "    now 0x%016" PRIx64 " event 0x%016" PRIx64 " target 0x%016" PRIx64,
+                  t->now, t->event_at, t->target);
+  pbl_shell_print(sh,
+                  "    ena %" PRIu32 " raw %" PRIu32 " line en 0x%08" PRIx32 " pend 0x%08" PRIx32
+                  " ticks %" PRIu32 " next %" PRIu32,
+                  t->int_ena, t->int_raw, t->line_enable, t->line_pending, t->ticks, t->next_ticks);
+}
+
 static int prv_cmd_resets(const struct pbl_shell *sh, size_t argc, char **argv) {
   if (g_esp32c6_reset_history.magic != ESP32C6_RESET_HISTORY_MAGIC) {
     return 0;
@@ -430,6 +447,16 @@ static int prv_cmd_resets(const struct pbl_shell *sh, size_t argc, char **argv) 
     char prefix[12];
     snprintf(prefix, sizeof(prefix), "#%" PRIu32, n);
     prv_print_detail(sh, prefix, &g_esp32c6_reset_detail[n % ESP32C6_RESET_HISTORY_LEN]);
+  }
+  if (s_have_hang_tick) {
+    prv_print_tick(sh, "tick at the last hang:", &s_hang_tick);
+  }
+  if (g_esp32c6_tick_rescue.magic == ESP32C6_TICK_RESCUE_MAGIC) {
+    char title[48];
+    snprintf(title, sizeof(title),
+             "tick restarted %" PRIu32 "x, first at %" PRIu32 " s:", g_esp32c6_tick_rescue.count,
+             g_esp32c6_tick_rescue.first_uptime_s);
+    prv_print_tick(sh, title, &g_esp32c6_tick_rescue.first);
   }
   return 0;
 }
@@ -462,6 +489,14 @@ static int prv_cmd_resetlog(const struct pbl_shell *sh, size_t argc, char **argv
 
 PBL_SHELL_SUBCMD_ADD(sub_sys, resets, nullptr, "Recent resets and where each came from",
                      prv_cmd_resets, 0, 0);
+static int prv_cmd_tick_lose(const struct pbl_shell *sh, size_t argc, char **argv) {
+  extern void esp32c6_systimer_lose_alarm(void);
+  esp32c6_systimer_lose_alarm();
+  return 0;
+}
+
+PBL_SHELL_SUBCMD_ADD(sub_sys, tick_lose, nullptr, "Lose the tick's alarm, as a field hang does",
+                     prv_cmd_tick_lose, 0, 0);
 PBL_SHELL_SUBCMD_ADD(sub_sys, resetlog, nullptr, "Reset causes saved in flash, across power loss",
                      prv_cmd_resetlog, 0, 0);
 #endif

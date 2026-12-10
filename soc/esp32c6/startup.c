@@ -23,6 +23,8 @@
 
 #include <pbl/drivers/timer.h>
 #include <pbl/drivers/watchdog.h>
+#include <pbl/drivers/watchdog/esp32c6.h>
+#include <pbl/kernel/irq.h>
 #include <pbl/kernel/time.h>
 #include <pbl/util/math.h>
 #include <pbl_arch_cycle.h>
@@ -196,6 +198,7 @@
 #define CPU_INT_ENABLE_REG           ESP32C6_REG32(ESP32C6_PLIC_MX_BASE + 0x00)
 #define CPU_INT_TYPE_REG             ESP32C6_REG32(ESP32C6_PLIC_MX_BASE + 0x04)
 #define CPU_INT_CLEAR_REG            ESP32C6_REG32(ESP32C6_PLIC_MX_BASE + 0x08)
+#define CPU_INT_EMIP_STATUS_REG      ESP32C6_REG32(ESP32C6_PLIC_MX_BASE + 0x0C)
 #define CPU_INT_THRESH_REG           ESP32C6_REG32(ESP32C6_PLIC_MX_BASE + 0x90)
 #define CPU_INT_PRI_REG(n)           ESP32C6_REG32(ESP32C6_PLIC_MX_BASE + 0x10 + (n) * 4)
 
@@ -310,6 +313,63 @@ uint64_t esp32c6_systimer_event_in_us(void) {
   const uint64_t now = prv_systimer_now();
   return (s_event_at > now) ? (s_event_at - now) / (SYSTIMER_HZ / 1000000u) : 0;
 }
+
+void esp32c6_systimer_state(struct esp32c6_tick_state *state) {
+  extern pbl_tick_t timeout_ticks_until_next(void);
+
+  *state = (struct esp32c6_tick_state){
+    .now = prv_systimer_now(),
+    .event_at = s_event_at,
+    .target = ((uint64_t)SYSTIMER_TARGET0_HI_REG << 32) | SYSTIMER_TARGET0_LO_REG,
+    .int_ena = SYSTIMER_INT_ENA_REG,
+    .int_raw = SYSTIMER_INT_RAW_REG,
+    .line_enable = CPU_INT_ENABLE_REG,
+    .line_pending = CPU_INT_EMIP_STATUS_REG,
+    .ticks = (uint32_t)pbl_uptime_ticks(),
+    .next_ticks = timeout_ticks_until_next(),
+  };
+}
+
+struct esp32c6_tick_rescue g_esp32c6_tick_rescue PBL_SECTION(".noinit");
+
+/* Late enough that the alarm's interrupt would have been taken by now: idle
+ * runs with interrupts open between its passes. */
+#define SYSTIMER_OVERDUE (SYSTIMER_HZ / 500u)
+
+bool esp32c6_systimer_rescue(void) {
+  if (!(SYSTIMER_INT_ENA_REG & (1u << 0)) || s_event_at == UINT64_MAX) {
+    return false;
+  }
+  const uint64_t now = prv_systimer_now();
+  if ((int64_t)(now - s_event_at) < (int64_t)SYSTIMER_OVERDUE) {
+    return false;
+  }
+
+  if (g_esp32c6_tick_rescue.magic != ESP32C6_TICK_RESCUE_MAGIC) {
+    g_esp32c6_tick_rescue = (struct esp32c6_tick_rescue){.magic = ESP32C6_TICK_RESCUE_MAGIC};
+  }
+  if (g_esp32c6_tick_rescue.count++ == 0) {
+    g_esp32c6_tick_rescue.first_uptime_s = (uint32_t)(now / SYSTIMER_HZ);
+    esp32c6_systimer_state(&g_esp32c6_tick_rescue.first);
+  }
+
+  /* Start over from a clean edge: a fresh alarm just ahead. */
+  CPU_INT_CLEAR_PULSE(SYSTIMER_CPU_INT_LINE);
+  SYSTIMER_INT_CLR_REG = (1u << 0);
+  prv_arm_target(prv_systimer_now() + SYSTIMER_ALARM_MARGIN);
+  return true;
+}
+
+#ifdef CONFIG_SHELL
+void esp32c6_systimer_lose_alarm(void) {
+  pbl_irq_lock();
+  /* The alarm 3 ms overdue and not coming for 10 s: what the kernel sees in
+   * the field hangs. Idle's next pass has to catch it. */
+  prv_load_target(prv_systimer_now() + 10u * SYSTIMER_HZ);
+  s_event_at = prv_systimer_now() - 3u * (SYSTIMER_HZ / 1000u);
+  pbl_irq_unlock();
+}
+#endif
 
 static int prv_timer_init(const struct pbl_device *dev);
 

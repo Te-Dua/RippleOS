@@ -10,6 +10,7 @@
 #include "esp32c6_sleep.h"
 #include "pbl/drivers/mcu_reboot_reason.h"
 #include "pbl/kernel/idle.h"
+#include <pbl/drivers/watchdog/esp32c6.h>
 #include <pbl/util/size.h>
 
 #ifdef CONFIG_KERNEL_POWER_STATS
@@ -43,6 +44,12 @@ void esp32c6_i2c_isr(void);
 #define GPIO_CPU_INT_LINE 9u
 #define I2C_CPU_INT_LINE 10u
 #define TICK_CPU_INT_LINE 11u
+
+//! An alarm long overdue has been lost, and the kernel would wait on it for
+//! good. Once restarted it fires as soon as idle unmasks.
+void pbl_riscv_soc_idle_check(void) {
+  (void)esp32c6_systimer_rescue();
+}
 
 void pbl_riscv_soc_irq(uint32_t line) {
   switch (line) {

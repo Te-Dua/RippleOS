@@ -107,6 +107,7 @@ static void prv_stage0_isr(void *arg) {
   if (cur != nullptr) {
     memcpy(g_esp32c6_hang.thread, pbl_thread_name(cur), sizeof(g_esp32c6_hang.thread) - 1u);
   }
+  esp32c6_systimer_state(&g_esp32c6_hang.tick);
 
   LP_WDT_WDTWPROTECT = WPROTECT_KEY;
   LP_WDT_INT_ENA &= ~INT_WDT;
