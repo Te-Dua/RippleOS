@@ -112,7 +112,10 @@ static GPoint prv_compute_velocity(const PanRecognizerData *data) {
       ((int32_t)(newest->point.x - oldest->point.x) * PBL_MSEC_PER_SEC) / (int32_t)dt_ms;
   const int32_t vy =
       ((int32_t)(newest->point.y - oldest->point.y) * PBL_MSEC_PER_SEC) / (int32_t)dt_ms;
-  return GPoint((int16_t)vx, (int16_t)vy);
+  // Samples handled a tick or two apart can put a quick flick past what an int16_t holds, and a
+  // wrapped value flings the other way. Saturate instead: consumers cap the speed anyway.
+  return GPoint((int16_t)PBL_CLAMP(vx, INT16_MIN, INT16_MAX),
+                (int16_t)PBL_CLAMP(vy, INT16_MIN, INT16_MAX));
 }
 
 // Determine whether the movement is unambiguously along one axis, and if so, whether that axis is

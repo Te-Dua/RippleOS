@@ -219,6 +219,22 @@ void test_pan__zero_dt_velocity_zero(void) {
   cl_assert_equal_i(v.y, 0);
 }
 
+// A flick whose samples land a tick apart is faster than an int16_t holds. The velocity
+// saturates with its sign kept: a wrapped value would coast the content the opposite way.
+void test_pan__fast_flick_velocity_keeps_sign(void) {
+  NEW_RECOGNIZER(r) = pan_recognizer_create(prv_event_cb, nullptr, PanAxis_Vertical);
+
+  prv_dispatch(r, TouchEvent_Touchdown, 50, 10);
+  prv_advance_ms(200);
+  prv_dispatch(r, TouchEvent_PositionUpdate, 50, 25); // Started
+  prv_advance_ms(3);
+  prv_dispatch(r, TouchEvent_PositionUpdate, 50, 225); // 200 px in 3 ms
+  prv_dispatch(r, TouchEvent_Liftoff, 0, 0);
+
+  cl_assert_equal_i(recognizer_get_state(r), RecognizerState_Completed);
+  cl_assert_equal_i(pan_recognizer_get_velocity(r).y, INT16_MAX);
+}
+
 // A gesture with no intermediate position events reports zero velocity with no crash.
 void test_pan__no_events_velocity_zero(void) {
   NEW_RECOGNIZER(r) = pan_recognizer_create(prv_event_cb, nullptr, PanAxis_Horizontal);
