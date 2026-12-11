@@ -131,6 +131,7 @@ typedef struct SystemInformationData {
   char serial_string[MFG_SERIAL_NUMBER_SIZE + 1];
   char hw_version_string[MFG_HW_VERSION_SIZE + 1];
   char uptime_string[16]; // "xxd xxh xxm xxs"
+  char firmware_string[sizeof(CONFIG_OS_NAME) + sizeof(TINTIN_METADATA.version_tag)];
   char const *subtitle_text[SystemInformationItem_Count];
   char language_string[16];
 } SystemInformationData;
@@ -314,16 +315,18 @@ static void prv_information_window_push(SettingsSystemData *data) {
            pbl_i18n_get_version());
 
   info->subtitle_text[SystemInformationItemBtAddress] = info->bt_mac_addr;
-  info->subtitle_text[SystemInformationItemFirmware] =
-      (char *)(strlen(TINTIN_METADATA.version_tag) >= 2 ? TINTIN_METADATA.version_tag
-                                                        : TINTIN_METADATA.version_short);
+  const char *version = strlen(TINTIN_METADATA.version_tag) >= 2 ? TINTIN_METADATA.version_tag
+                                                                 : TINTIN_METADATA.version_short;
+  snprintf(info->firmware_string, sizeof(info->firmware_string), "%s%s%s", CONFIG_OS_NAME,
+           CONFIG_OS_NAME[0] ? " " : "", version);
+  info->subtitle_text[SystemInformationItemFirmware] = info->firmware_string;
   info->subtitle_text[SystemInformationItemLanguage] = info->language_string;
   info->subtitle_text[SystemInformationItemRecovery] = info->recovery_version_string;
   info->subtitle_text[SystemInformationItemBootloader] = info->boot_version_string;
   info->subtitle_text[SystemInformationItemHardware] = info->hw_version_string;
   info->subtitle_text[SystemInformationItemSerial] = info->serial_string;
   info->subtitle_text[SystemInformationItemUptime] = info->uptime_string;
-  info->subtitle_text[SystemInformationItemLegal] = "repebble.com/terms";
+  info->subtitle_text[SystemInformationItemLegal] = CONFIG_OS_LEGAL_URL;
 
   window_init(&data->window, WINDOW_NAME("System Information"));
   window_set_user_data(&data->window, data);

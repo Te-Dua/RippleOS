@@ -239,6 +239,18 @@ config APP_SCALING_DEFAULT_MODE
       it bilinearly, 3 averages the app pixels each display pixel covers,
       4 hands it a smaller screen that fits the display's rounded corners.
 
+config OS_NAME
+    string "Name of the OS shown on the watch"
+    default ""
+    help
+      Shown ahead of the firmware version in Settings > System >
+      Information, for a fork that ships under its own name. Empty shows
+      the version alone.
+
+config OS_LEGAL_URL
+    string "Where Settings points for the legal terms"
+    default "repebble.com/terms"
+
 config SDK_TABLE_PADDING
     int "Spare SDK table entries for apps from newer SDKs"
     default 256 if RISCV
