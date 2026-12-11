@@ -91,3 +91,7 @@ CONFIG_BATTERY_WARNING_SECOND_PERCENT=10
 
 # No light sensor: a fixed simulated level.
 CONFIG_ALS_SIM=y
+
+# RippleOS, this fork's name, on the watch's Information screen.
+CONFIG_OS_NAME="RippleOS"
+CONFIG_OS_LEGAL_URL="github.com/Te-Dua/RippleOS"
