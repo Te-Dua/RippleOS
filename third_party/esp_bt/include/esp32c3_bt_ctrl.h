@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-FileCopyrightText: 2026 Te-Dua */
 /* SPDX-License-Identifier: Apache-2.0 */
 
 /* Bring-up entry points for the prebuilt ESP32-C3 BLE controller. */

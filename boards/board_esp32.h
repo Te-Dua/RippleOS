@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-FileCopyrightText: 2026 Te-Dua */
 /* SPDX-License-Identifier: Apache-2.0 */
 
 // The ESP32 boards: the QEMU board model (board_qemu.h), plus the pin

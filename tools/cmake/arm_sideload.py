@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-FileCopyrightText: 2026 Te-Dua
 # SPDX-License-Identifier: Apache-2.0
 """Embed an ARM Pebble app as a C array for the Thumb interpreter to run.
 

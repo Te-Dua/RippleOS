@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-FileCopyrightText: 2026 Te-Dua */
 /* SPDX-License-Identifier: Apache-2.0 */
 
 //! Runs a stored app's ARM Thumb image under the interpreter, in place of

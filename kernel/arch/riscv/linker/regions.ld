@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 Core Devices LLC
+ * SPDX-FileCopyrightText: 2026 Te-Dua
  * SPDX-License-Identifier: Apache-2.0
  *
  * Region sizing shared with the kernel RAM sections. The RISC-V port has no

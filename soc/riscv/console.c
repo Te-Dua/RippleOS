@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-FileCopyrightText: 2026 Te-Dua */
 /* SPDX-License-Identifier: Apache-2.0 */
 
 //! Raw early-boot console for generic RISC-V (QEMU virt UART at 0x10000000).

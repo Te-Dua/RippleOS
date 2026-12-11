@@ -1,4 +1,4 @@
-/* SPDX-FileCopyrightText: 2026 Core Devices LLC */
+/* SPDX-FileCopyrightText: 2026 Te-Dua */
 /* SPDX-License-Identifier: Apache-2.0 */
 
 //! Vibe patterns as bell strikes, for a board with a speaker and no motor.

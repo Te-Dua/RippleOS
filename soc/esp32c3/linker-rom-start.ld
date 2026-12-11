@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 Core Devices LLC
+ * SPDX-FileCopyrightText: 2026 Te-Dua
  * SPDX-License-Identifier: Apache-2.0
  *
  * The ROM checks for the direct-boot magic at flash offset 0 and jumps to

@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: 2026 Core Devices LLC
+ * SPDX-FileCopyrightText: 2026 Te-Dua
  * SPDX-License-Identifier: Apache-2.0
  *
  * Regions this SoC needs beyond the FLASH and RAM that

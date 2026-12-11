@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2026 Core Devices LLC
+# SPDX-FileCopyrightText: 2026 Te-Dua
 # SPDX-License-Identifier: Apache-2.0
 
 # ESP32 GPIO interrupts. Upstream moved its SoCs onto the GPIO port's
