@@ -27,6 +27,10 @@ config PLATFORM_DISPLAY_CORNER_RADIUS
 config PLATFORM_TOUCH
     default y
 
+# Emery's: its store apps bring fonts with glyphs past 256 bytes.
+config PLATFORM_MAX_FONT_GLYPH_SIZE
+    default 512
+
 # RAM of the apps of every SDK execution environment. The 3.x and 4.x
 # figures are measured per SoC (soc/esp32c6/Kconfig.defconfig); 2.x apps get
 # Aplite's, and run on the round C3 too.
