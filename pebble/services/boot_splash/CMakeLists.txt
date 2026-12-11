@@ -2,4 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 pbl_library()
-pbl_library_sources(service.c)
+if(CONFIG_SERVICE_BOOT_SPLASH_RIPPLE)
+  pbl_library_sources(ripple.c)
+else()
+  pbl_library_sources(service.c)
+endif()

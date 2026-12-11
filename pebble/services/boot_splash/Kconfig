@@ -16,4 +16,19 @@ config SERVICE_BOOT_SPLASH_THREAD_PRIO
     int "Boot splash thread priority"
     default 3
 
+config SERVICE_BOOT_SPLASH_RIPPLE
+    bool "RippleOS boot animation"
+    help
+      Show RippleOS's animated splash, a dot sending out rings above the
+      wordmark, on boards whose display takes ARGB2222 frames, instead of
+      the upstream splash.
+
+config SERVICE_BOOT_SPLASH_MIN_MS
+    int "Shortest time the boot animation plays, in ms"
+    depends on SERVICE_BOOT_SPLASH_RIPPLE
+    default 0
+    help
+      Hold the boot for at least this long once the animation starts, so
+      a fast boot does not cut it off after a frame or two.
+
 endif
