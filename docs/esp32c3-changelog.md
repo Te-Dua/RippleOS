@@ -6,6 +6,7 @@ version numbers look the way they do is in
 
 | Release | Branch | Tag | Date | Commit |
 | --- | --- | --- | --- | --- |
+| 2.8 | `release/2.8` | `v4.47.0-r2.8` | 2026-12-11 | `cc876ffc` |
 | 2.7 | `release/2.7` | `v9.9.9-r2.7` | 2026-11-28 | `67029b78` |
 | 2.6.1 | `release/2.6.1` | `v9.9.9-r2.6.1` | 2026-11-17 | `e20ba445` |
 | 2.6 | `release/2.6` | `v9.9.9-r2.6` | 2026-11-05 | `1d5f140c` |
@@ -24,6 +25,108 @@ version numbers look the way they do is in
 | 1.2 | `release/1.2` | `v9.9.9-r1.2` | 2026-08-23 | `2c9201ab` |
 | 1.1 | `release/1.1` | `v9.9.9-r1.1` | 2026-08-23 | `3abbae21` |
 | 1.0 | `release/1.0` | `v9.9.9-r1.0` | 2026-08-22 | `b4eeee95` |
+
+---
+
+## 2.8 — 2026-12-11
+
+`release/2.8`, tagged `v4.47.0-r2.8`: the first release tagged with the
+upstream version it builds on, so the watch reports 4.47.0 to the phone and to
+apps instead of 9.9.9.
+
+> **ESP32-C3: untested.** This release builds and links for the C3 but has
+> not been run on one. It changes the C3's tick alarm and boot path
+> (`e6cd26d5`, `344ad475`, `6966ef29`, `fc69a62a`, `04439d8a`); flash it only
+> with a way back to 2.7 over USB.
+
+Rebuilt on upstream v4.47 and main, and the ESP32-C6 no longer freezes. Four
+separate ways of losing the tick alarm hung the watch in idle; with all four
+fixed it ran 7.5 hours on the wrist overnight without a reset, where the night
+before had four. Raise or flick to wake, watch faces that fit inside the
+panel's rounded corners, and overnight drain down from about 5%/h to about
+2.7%/h.
+
+### Upstream
+
+| commit | what |
+| --- | --- |
+| `355d456a`, `b84d3179`, `16993cb8`, `e93cabde` | Built on upstream v4.44, v4.45, v4.46 and v4.47 in turn |
+| `c419e133`, `4c92ff63` | Then on upstream main at `94e3d98da` |
+| `6966ef29` | The ESP32 SoCs boot through upstream's `kernel_init()` |
+| `3f837e9c` | RISC-V accepts apps built with a newer SDK minor version |
+
+### Freezes and reboots
+
+| commit | what |
+| --- | --- |
+| `e6cd26d5` | The tick alarm was retargeted 1 µs ahead when missed, which the counter passed before the load took effect; now at least 10 µs and checked. The ESP32-C6 super watchdog's write key was the C3's, so it was never switched off and reset-looped the watch |
+| `344ad475` | The tick ISR cleared its source before the interrupt line's latched edge, so an alarm landing in between was never seen again. C3 too |
+| `50deb689` | ESP32-C6: a light sleep that ended past the alarm's target left it never firing |
+| `5a776945`, `73caf322` | ESP32-C6: idle restarts a tick alarm that is 2 ms overdue. The idle loop spun with a timeout due and no alarm, the "hung in IDLE" resets |
+| `04439d8a`, `fc69a62a` | The RTC watchdog resets a hung watch; before, a hang lasted until the battery ran out. The busy-wait rate is set, so short delays are no longer zero |
+| `0f652c42` | ESP32-C6: the kernel heap is 70 KB, 16 KB taken from the app segment. Notifications ran the 54.7 KB heap out and rebooted the watch |
+| `cc876ffc` | ESP32-C6: the glyph buffer is Emery's 512 bytes. A store face's large font asserted on a glyph over 256 |
+
+### Battery
+
+| commit | what |
+| --- | --- |
+| `e322934a` | A long touch while the screen is dark is read every 500 ms. A sleeve on the glass kept the touch controller reporting 24 times a second for hours |
+| `008fa98a`, `1c902244` | The accelerometer is read only after it reports motion |
+| `1e6fdbcf` | ESP32-C6: an idle Bluetooth link may skip 15 connection events |
+| `40148ac8`, `349c6bd2` | Settings → Display → Motion Sensor switches the accelerometer off completely |
+
+### Motion
+
+| commit | what |
+| --- | --- |
+| `36981206` | ESP32-C6: a flick or a raise of the wrist lights the screen |
+| `db32be7e`, `d99b98aa` | Arm swings and wrist turns no longer light it; raises made sitting and at a natural angle do |
+
+### Display and touch
+
+| commit | what |
+| --- | --- |
+| `859a1758` | Emery apps get Emery's screen on the ESP32-C6, not its whole panel, so they are scaled like any other store app. They used to lay out into the rounded corners and be cut off |
+| `9627357f` | Scaled apps fit inside the panel's 57 px rounded corners |
+| `3f9a3928`, `4e46f8a2`, `46fc9ce4` | Legacy App Display gains Smooth (area-averaged) and Native fit; Smooth is the C6 default |
+| `c3846e69`, `e9298a0a` | ESP32-C6: Smooth and Nearest scale at the panel's full resolution |
+| `cfb4b62d` | Watch faces have their own setting, Legacy Watchfaces, separate from apps |
+| `6d8d45ab` | A tap on a scaled app lands where it is drawn |
+| `111dd33a` | A fast fling no longer scrolls a menu the wrong way: the velocity overflowed 16 bits and changed sign |
+| `51fa0d1f` | Builds without app scaling compile `compositor_get_app_source` out |
+
+### Diagnostics
+
+| commit | what |
+| --- | --- |
+| `3cf39f55`, `d9d91aac` | `power stats`: run time and wakeups per thread, light sleep, screen time and wake causes |
+| `cb5b57b8` | `sys resets` shows where the watchdog found the watch stuck, and the tick state |
+| `def23e4b`, `5fc3453c` | `sys resetlog`: the last 32 reboot causes, kept in flash across a flat battery |
+| `dcca39f3` | An out-of-memory reboot records the request, the free memory and the largest block |
+| `d99c40b1` | `CONFIG_MALLOC_INSTRUMENTATION` builds on RISC-V |
+
+### Checked on hardware
+
+C6: a night on the wrist (7.5 hours, Motion Sensor on, iPhone) with no resets
+and about 2.7%/h; a day on the wrist (12 hours) with no resets and about 3%/h;
+a staged lost tick alarm caught and restarted (`sys tick_lose`); raise and
+flick to wake while walking and sitting; store watch faces in each scaling mode;
+menu flings in both directions.
+
+**C3: builds and links, not run on hardware.** See the warning above.
+
+### Known issues
+
+- After hours connected, Bluetooth can drop every connection at the
+  supervision timeout; turning airplane mode on and off does not clear it, a
+  reboot does.
+- About one boot in five after a USB reset stalls in the Bluetooth
+  controller, and the task watchdog reboots it.
+- `bt host_reset` asserts in the Bluetooth controller and reboots the watch.
+- The glyph buffer fix `cc876ffc` is not yet confirmed on the face that hit
+  it. The C3 still has the 256-byte buffer where Gabbro has 512.
+- The battery cost of Motion Sensor on versus off is not measured yet.
 
 ---
 
