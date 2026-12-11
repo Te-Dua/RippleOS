@@ -95,3 +95,5 @@ CONFIG_ALS_SIM=y
 # RippleOS, this fork's name, on the watch's Information screen.
 CONFIG_OS_NAME="RippleOS"
 CONFIG_OS_LEGAL_URL="github.com/Te-Dua/RippleOS"
+CONFIG_SERVICE_BOOT_SPLASH_RIPPLE=y
+CONFIG_SERVICE_BOOT_SPLASH_MIN_MS=1500
