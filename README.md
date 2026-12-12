@@ -24,6 +24,11 @@
   <a href="#building-from-source">Build from source</a>
 </p>
 
+<p align="center">
+  <a href="https://tedua.dev" target="_blank"><img src="https://img.shields.io/badge/🌐_Visit-tedua.dev-ff6700?style=for-the-badge&logoColor=white" alt="Visit tedua.dev" height="40"></a>
+  <a href="https://buymeacoffee.com/tedua" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="40"></a>
+</p>
+
 ---
 
 RippleOS is a fork of [PebbleOS](https://github.com/coredevices/PebbleOS) that
