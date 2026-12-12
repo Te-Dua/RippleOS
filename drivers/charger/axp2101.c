@@ -334,15 +334,15 @@ static int prv_millivolts(void) {
 }
 
 static bool prv_online(void) {
-  /*
-   * The AXP2101 has a VBUS-good bit, and once CHECK 1 is confirmed it would be
-   * the better source. Until then this uses the SOF counter, which is the same
-   * mechanism the C3 driver uses and depends only on hardware already proven
-   * on this board.
-   *
-   * Two samples a frame apart: the index advances every millisecond while a
-   * host is driving the bus and is frozen otherwise.
-   */
+  /* VBUS-good sees any 5 V source; the SOF counter below only sees a USB host,
+   * so a wall charger or power bank would read as unplugged. */
+  uint8_t s1;
+  if (prv_read_reg(AXP2101_STATUS1, &s1)) {
+    return (s1 & AXP2101_STATUS1_VBUS_GOOD) != 0;
+  }
+
+  /* Two samples a frame apart: the index advances every millisecond while a
+   * host is driving the bus and is frozen otherwise. */
   const uint16_t first = (uint16_t)(USJ_FRAM_NUM & USJ_SOF_FRAME_IDX);
   for (volatile int i = 0; i < 20000; i++) {
   }
