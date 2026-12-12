@@ -825,6 +825,16 @@ GRect compositor_fit_app_frame(GSize app_size, GSize display_size, int16_t corne
 
 GRect compositor_get_scaled_app_frame(GSize app_size) {
   const GSize display_size = GSize(PBL_DISPLAY_WIDTH, PBL_DISPLAY_HEIGHT);
+#if defined(CONFIG_APP_SCALING) && !defined(CONFIG_RECOVERY_FW)
+  if (shell_prefs_get_legacy_render_mode(app_manager_is_watchface_running()) ==
+      LegacyAppRenderMode_ScalingFill) {
+    // Halfway between the app's own size and the whole display, so it is stretched less
+    const int16_t w = PBL_MIN(app_size.w, display_size.w);
+    const int16_t h = PBL_MIN(app_size.h, display_size.h);
+    const GSize size = GSize((w + display_size.w) / 2, (h + display_size.h) / 2);
+    return GRect((display_size.w - size.w) / 2, (display_size.h - size.h) / 2, size.w, size.h);
+  }
+#endif
 #if defined(CONFIG_PLATFORM_EMERY) || defined(CONFIG_PLATFORM_GABBRO)
   // On these two displays apps of the legacy sizes fill the display, as they always have. No
   // other display stretches an app.
@@ -937,6 +947,8 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
   if (should_scale_app) {
     const bool bilinear = (render_mode == LegacyAppRenderMode_ScalingBilinear);
     const bool smooth = (render_mode == LegacyAppRenderMode_ScalingSmooth);
+    // Fill paints its bars with the app's edge pixels, so a plain background reaches the edges
+    const bool extend_edges = (render_mode == LegacyAppRenderMode_ScalingFill);
     const bool shift_scaled_watchface_for_peek = fit->shift_for_peek && !fit->squish_for_peek;
     // A smaller app keeps its aspect ratio, with black bars beside or above and below it, but
     // for legacy apps on Emery and Gabbro. A watchface the user asked to squish above the peek
@@ -991,7 +1003,9 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
               copy_relative_to_origin ? PBL_CLAMP(dst_y_offset, 0, disp_height - 1) : dst_y;
         }
         dst_y_coord -= scale_to.origin.y;
-        if (dst_y_coord < 0 || dst_y_coord >= scale_to.size.h) {
+        if (extend_edges) {
+          dst_y_coord = PBL_CLAMP(dst_y_coord, 0, scale_to.size.h - 1);
+        } else if (dst_y_coord < 0 || dst_y_coord >= scale_to.size.h) {
           // The bar above or below the app
           prv_fill_row_black(&dst_bitmap, dst_y_offset, update_rect.origin.x,
                              update_rect.origin.x + update_rect.size.w);
@@ -1032,12 +1046,14 @@ static void prv_scaled_app_fb_copy(const GRect update_rect, bool copy_relative_t
         }
 
         // The column within scale_to
-        const int16_t dst_x_coord =
+        int16_t dst_x_coord =
             (fit->squish_for_peek      ? dst_x_offset
              : copy_relative_to_origin ? PBL_CLAMP(dst_x_offset, 0, disp_width - 1)
                                        : dst_x) -
             scale_to.origin.x;
-        if (dst_x_coord < 0 || dst_x_coord >= scale_to.size.w) {
+        if (extend_edges) {
+          dst_x_coord = PBL_CLAMP(dst_x_coord, 0, scale_to.size.w - 1);
+        } else if (dst_x_coord < 0 || dst_x_coord >= scale_to.size.w) {
           // The bar beside the app
           dst_line[dst_x_offset] = GColorBlack.argb;
           continue;
