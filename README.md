@@ -26,6 +26,9 @@
 
 <p align="center">
   <a href="https://tedua.dev" target="_blank"><img src="https://img.shields.io/badge/🌐_Visit-tedua.dev-ff6700?style=for-the-badge&logoColor=white" alt="Visit tedua.dev" height="40"></a>
+</p>
+
+<p align="center">
   <a href="https://buymeacoffee.com/tedua" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me A Coffee" height="40"></a>
 </p>
 
@@ -76,7 +79,8 @@ watches, run under a built-in Thumb interpreter.
 ## Get started
 
 1. **Get the board:** the
-   [Waveshare ESP32-C6 Touch AMOLED 2.06"](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm).
+   [Waveshare ESP32-C6 Touch AMOLED 2.06"](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm)
+   ([Amazon](https://link.amazon/B029DEb8v)).
 2. **Download the image** for it from the
    [releases page](https://github.com/Te-Dua/RippleOS/releases).
 3. **Flash it over USB-C.** You can use
@@ -97,7 +101,7 @@ also covers updating, and recovering a board that will not boot.
 
 | Board | Chip | Status |
 | --- | --- | --- |
-| [Waveshare ESP32-C6 Touch AMOLED 2.06"](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm) (`esp32c6_amoled`) | ESP32-C6 | ✅ Daily use |
+| [Waveshare ESP32-C6 Touch AMOLED 2.06"](https://www.waveshare.com/esp32-c6-touch-amoled-2.06.htm) ([Amazon](https://link.amazon/B029DEb8v)) (`esp32c6_amoled`) | ESP32-C6 | ✅ Daily use |
 | ESP32-2424S012 1.28" round (`esp32c3`) | ESP32-C3 | 🧪 Builds; 2.7 and 2.8 untested on hardware |
 | QEMU `virt` (`qemu_riscv`) | RV32 | 🛠️ Development only |
 
