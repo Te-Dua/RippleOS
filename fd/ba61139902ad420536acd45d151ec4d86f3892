@@ -1,0 +1,21 @@
+README.md
+  s_96599b45ea64e2::t_c87225e0077f06 104
+  s_96599b45ea64e2::t_ed6ed79707b58d 29-31
+  s_96599b45ea64e2::t_17fed86290e96e 82-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "fdba61139902ad420536acd45d151ec4d86f3892",
+  "prompts": {},
+  "sessions": {
+    "s_96599b45ea64e2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08bf5c91-cd93-418a-aca0-3bca97c17f38",
+        "model": "claude-sonnet-4-5-20250929"
+      },
+      "human_author": "Shahab Khalid <shahab.khalid@deliveryhero.com>"
+    }
+  }
+}
