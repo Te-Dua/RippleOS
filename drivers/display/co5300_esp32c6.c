@@ -45,6 +45,8 @@
 #include <pbl/services/compositor/compositor.h>
 #include <pbl/util/size.h>
 
+#include <applib/graphics/framebuffer.h>
+
 #include "esp32c6_regs.h"
 #include "esp32c6_sleep.h"
 
@@ -665,8 +667,12 @@ void co5300_set_brightness(uint8_t brightness) {
     s_panel_asleep = false;
     esp32c6_power_stats_screen(true);
     prv_panel_wake(0);
-    const GBitmap frame = compositor_get_framebuffer_as_bitmap();
-    prv_stream_rows(frame.addr, frame.row_size_bytes, 0, PBL_DISPLAY_HEIGHT - 1);
+    /* Before the compositor is up (the boot splash) there is no frame to resend */
+    const FrameBuffer *fb = compositor_get_framebuffer();
+    if (!gsize_equal(&fb->size, &GSizeZero)) {
+      const GBitmap frame = compositor_get_framebuffer_as_bitmap();
+      prv_stream_rows(frame.addr, frame.row_size_bytes, 0, PBL_DISPLAY_HEIGHT - 1);
+    }
   }
   prv_cmd(DCS_WRDISBV, &brightness, 1);
   prv_unlock();
