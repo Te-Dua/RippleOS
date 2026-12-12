@@ -52,9 +52,9 @@ static const uint8_t s_bayer[4][4] = {
 #define WORD_FADE_LEN   400
 #define WORD_GAP        16 // from the ripple's centre to the top of the wordmark
 #define BAR_GAP         8  // from the wordmark to the bar
-#define BAR_WIDTH       40
+#define BAR_WIDTH       41 // odd, like the dot and the wordmark, so all three share a centre
 #define BAR_HEIGHT      2
-#define BAR_KNOB        10
+#define BAR_KNOB        11
 #define BAR_PERIOD_MS   2000
 
 static struct pbl_thread s_thread;
@@ -142,7 +142,7 @@ static void prv_disc(const struct canvas *c, int16_t radius, uint8_t color) {
 
 //! The wordmark, dissolved in by the dither: level 0 hidden, 16 whole.
 static void prv_wordmark(const struct canvas *c, uint8_t level) {
-  const int16_t x0 = (c->w - RIPPLE_WORDMARK_WIDTH) / 2;
+  const int16_t x0 = c->cx - RIPPLE_WORDMARK_WIDTH / 2;
   const int16_t y0 = c->cy + WORD_GAP;
   for (int16_t y = 0; y < RIPPLE_WORDMARK_HEIGHT; y++) {
     const uint8_t *src = &s_ripple_wordmark[y * RIPPLE_WORDMARK_WIDTH];
@@ -157,7 +157,7 @@ static void prv_wordmark(const struct canvas *c, uint8_t level) {
 
 //! The progress bar of the Pebble splash: a knob running back and forth along a track.
 static void prv_bar(const struct canvas *c, uint32_t t) {
-  const int16_t x0 = (c->w - BAR_WIDTH) / 2;
+  const int16_t x0 = c->cx - BAR_WIDTH / 2;
   const int16_t y0 = c->cy + WORD_GAP + RIPPLE_WORDMARK_HEIGHT + BAR_GAP;
   const uint32_t phase = t % BAR_PERIOD_MS;
   const uint32_t half = BAR_PERIOD_MS / 2;
