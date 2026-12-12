@@ -867,6 +867,14 @@ static __attribute__((section(".iram.text"), noinline)) void prv_flash_speedup(v
 
   prv_enable_clocks();
 
+  /* The access path filters let only masters in TEE mode through, and all but
+   * the HP CPU boot in REE mode, so GDMA cannot read SRAM until they are off.
+   * esp-hal does the same in its pre_init, which here only runs when
+   * Bluetooth starts. */
+  ESP32C6_REG32(0x600990C4u) = 0; /* HP_APM FUNC_CTRL */
+  ESP32C6_REG32(0x600B38C4u) = 0; /* LP_APM FUNC_CTRL */
+  ESP32C6_REG32(0x600998C4u) = 0; /* LP_APM0 FUNC_CTRL */
+
   /* The C3 records the crystal and APB frequencies in RTC_CNTL_STORE registers
    * here, for the ROM and the PHY library to read back. Those registers belong
    * to a block this part does not have; the equivalents live in LP_AON.
