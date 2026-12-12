@@ -6,6 +6,7 @@ version numbers look the way they do is in
 
 | Release | Branch | Tag | Date | Commit |
 | --- | --- | --- | --- | --- |
+| 2.9 | `release/2.9` | `v4.47.0-r2.9` | 2026-12-12 | `fa40038d` |
 | 2.8 | `release/2.8` | `v4.47.0-r2.8` | 2026-12-11 | `cc876ffc` |
 | 2.7 | `release/2.7` | `v9.9.9-r2.7` | 2026-11-28 | `67029b78` |
 | 2.6.1 | `release/2.6.1` | `v9.9.9-r2.6.1` | 2026-11-17 | `e20ba445` |
@@ -25,6 +26,74 @@ version numbers look the way they do is in
 | 1.2 | `release/1.2` | `v9.9.9-r1.2` | 2026-08-23 | `2c9201ab` |
 | 1.1 | `release/1.1` | `v9.9.9-r1.1` | 2026-08-23 | `3abbae21` |
 | 1.0 | `release/1.0` | `v9.9.9-r1.0` | 2026-08-22 | `b4eeee95` |
+
+---
+
+## 2.9 — 2026-12-12
+
+`release/2.9`, tagged `v4.47.0-r2.9`: the first release named RippleOS. It is
+still built on upstream v4.47, so the watch reports 4.47.0 to the phone and to
+apps, as 2.8 did.
+
+> **ESP32-C3: untested.** This release builds and links for the C3 but has
+> not been run on one, and neither had 2.8. Flash it only with a way back to
+> 2.7 over USB.
+
+The port is now RippleOS, with its own boot animation, and releases come as a
+single image that a browser can flash. The ESP32-C6 knows it is charging on
+any USB power source, not only a computer, and old watch faces can fill the
+screen instead of sitting between black bars.
+
+### RippleOS
+
+| commit | what |
+| --- | --- |
+| `1c6c2659`, `5e7b6e62` | Settings → System → Information names the OS and its legal terms from the build; the ESP32 boards say RippleOS |
+| `0bc36bac`, `53e8b2a8` | The port's own files are credited to Te-Dua, and its early status notes are gone |
+| `f0468539`, `5240c06d`, `dc05753b` | The README describes RippleOS: what it runs on, how to install it, and how the boards compare |
+| `f6145276` | `docs/rippleos/upstream_audit.md`: every upstream file the port changes, and why |
+| `a207b93d` | `docs/rippleos/flashing.md`: flashing a release from a browser or a terminal, updating, pairing and recovery |
+
+### Boot animation
+
+| commit | what |
+| --- | --- |
+| `49acc70e`, `8d2e27dd` | ESP32-C6: a RippleOS boot animation, a ripple spreading from a dot above the wordmark |
+| `4d2a430b`, `9554ffef` | Drawn on a 2x2 pixel grid with dithered fades, a hard-pixel wordmark and a progress bar under it |
+| `fa40038d` | The wordmark and the bar are centred on the ripple; they sat a pixel or two to its left |
+| `b0703f6b`, `290e5653` | The panel is lit for the animation. It was asleep until the system came up, so the animation was never seen |
+| `a88190e2` | The animation runs above the main thread, and still sleeps every frame so the boot is not starved |
+
+### Display and power
+
+| commit | what |
+| --- | --- |
+| `84ce2949` | ESP32-C6: DMA can reach memory from the first instruction. The access filters blocked it until Bluetooth started, so every display row waited out a timeout: frames before then took 521 ms, now 15 ms |
+| `a55464a6` | Legacy App and Legacy Watchface Display gain Stretch to fill: the app is scaled halfway to the screen, sharp, and its edge pixels fill the rest, so a plain background reaches the edges |
+| `09b78714` | ESP32-C6: plugged in means 5 V is present, from the power chip. It used to mean a computer was talking over USB, so on a wall charger or power bank the watch charged but showed no charging screen and logged no charge events |
+
+### Checked on hardware
+
+C6: the boot animation on each restart, centred; the 2.8 full image
+downloaded from the releases page and flashed from a browser with ESP Tool,
+keeping settings and pairing; Stretch to fill on a store watch face; plugged in
+on a computer.
+
+Not yet checked: plugged in on a wall charger or power bank.
+
+**C3: builds and links, not run on hardware.** See the warning above.
+
+### Known issues
+
+- About one boot in five after a USB reset stalls in the Bluetooth
+  controller, and the task watchdog reboots it. One after a serial
+  `sys reset` was seen too.
+- After hours connected, Bluetooth can drop every connection at the
+  supervision timeout; a reboot clears it.
+- `bt host_reset` asserts in the Bluetooth controller and reboots the watch.
+- A panic in the Rust radio driver loses its file and line on a power-on
+  reset; only the reboot cause survives, in `sys resetlog`.
+- The battery cost of Motion Sensor on versus off is not measured yet.
 
 ---
 
