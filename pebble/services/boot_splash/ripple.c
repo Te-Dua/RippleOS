@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <pbl/drivers/backlight.h>
 #include <pbl/drivers/display.h>
 #include <pbl/kernel/delay.h>
 #include <pbl/kernel/malloc.h>
@@ -30,7 +31,8 @@ static const uint8_t s_ring_fade[] = {
   ARGB(0, 3, 3), ARGB(0, 2, 2), ARGB(0, 2, 2), ARGB(0, 1, 2), ARGB(0, 1, 2), ARGB(0, 1, 1),
 };
 
-#define FRAME_MS        33
+#define FRAME_MS        50
+#define FRAME_SLEEP_MS  25 // at least, every frame: this thread runs above the one booting
 #define DOT_RADIUS      7
 #define DOT_GROW_MS     200
 #define RING_FIRST_MS   150
@@ -212,7 +214,11 @@ static void prv_task(void *param) {
     prv_frame(&c, (uint32_t)(frame_start - s_start_ms));
     prv_show(&s_fb);
 
-    const uint64_t next = frame_start + FRAME_MS;
+    uint64_t next = frame_start + FRAME_MS;
+    const uint64_t earliest = pbl_uptime_ms() + FRAME_SLEEP_MS;
+    if (next < earliest) {
+      next = earliest;
+    }
     while (s_running && pbl_uptime_ms() < next) {
       pbl_thread_sleep(PBL_MSEC(5));
     }
@@ -241,6 +247,9 @@ void boot_splash_start(void) {
     return;
   }
 
+  // The backlight is dark after its init, and a dark AMOLED panel sleeps and drops frames
+  (void)pbl_backlight_set_brightness(BACKLIGHT, PBL_BACKLIGHT_BRIGHTNESS_MAX);
+
   s_start_ms = pbl_uptime_ms();
   s_running = true;
   struct pbl_thread_attr attr = {
@@ -255,6 +264,7 @@ void boot_splash_start(void) {
     s_task = &s_thread;
   } else {
     s_running = false;
+    (void)pbl_backlight_set_brightness(BACKLIGHT, 0);
     pbl_free(s_fb.data);
     s_fb.data = nullptr;
   }
@@ -276,13 +286,8 @@ void boot_splash_stop(void) {
     pbl_sleep_ms(10);
   }
 
-  // Leave the mark and the wordmark at rest until the compositor draws
-  struct canvas c;
-  prv_canvas(&c, &s_fb);
-  memset(s_fb.data, COLOR_INK, (size_t)s_fb.pitch * (size_t)c.h);
-  prv_mark(&c);
-  prv_wordmark(&c, 3);
-  prv_show(&s_fb);
+  // Dark again, as the light service expects to find it
+  (void)pbl_backlight_set_brightness(BACKLIGHT, 0);
 
   pbl_free(s_fb.data);
   s_fb.data = nullptr;
