@@ -174,11 +174,9 @@ Board notes, the console and debugging are covered in
 ## Relationship with PebbleOS
 
 RippleOS tracks upstream PebbleOS closely and is rebased onto it regularly.
-Fixes that are not specific to RISC-V or ESP32 are sent upstream, and the aim
-is to contribute the RISC-V port itself; see the
-[upstream audit](docs/rippleos/upstream_audit.md). Issues that also occur on
-upstream PebbleOS belong in the
-[upstream tracker](https://github.com/coredevices/PebbleOS/issues).
+The [upstream audit](docs/rippleos/upstream_audit.md) lists every upstream file
+the port changes, and why. Issues that also occur on upstream PebbleOS belong
+in the [upstream tracker](https://github.com/coredevices/PebbleOS/issues).
 
 ## Contributing
 
