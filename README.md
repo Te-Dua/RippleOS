@@ -39,6 +39,25 @@ runs the real Pebble firmware on Espressif's RISC-V chips. Built-in watch faces
 and apps run natively. Apps from the store, which were compiled for Pebble's ARM
 watches, run under a built-in Thumb interpreter.
 
+## On the wrist
+
+<p align="center">
+  <img src="docs/rippleos/images/showcase/wrist.jpg" alt="RippleOS showing a pixel-art store watch face on the wrist" width="520">
+</p>
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/rippleos/images/showcase/launcher.jpg" alt="The app launcher with battery, music, notifications, alarms and weather"><br><sub>Launcher, with weather from the phone</sub></td>
+    <td align="center" width="33%"><img src="docs/rippleos/images/showcase/music.jpg" alt="Music controls showing the track playing on the phone"><br><sub>Music controls</sub></td>
+    <td align="center" width="33%"><img src="docs/rippleos/images/showcase/world-clock.jpg" alt="A world clock app with a day and night map"><br><sub>World clock</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/rippleos/images/showcase/moon.jpg" alt="A moon phase app showing rise and set times"><br><sub>Moon phase</sub></td>
+    <td align="center"><img src="docs/rippleos/images/showcase/calculator.jpg" alt="A calculator app"><br><sub>Calculator</sub></td>
+    <td align="center"><img src="docs/rippleos/images/showcase/todo.jpg" alt="A to-do list app"><br><sub>To-do list</sub></td>
+  </tr>
+</table>
+
 ## Highlights
 
 <table>
